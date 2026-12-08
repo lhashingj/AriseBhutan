@@ -11,6 +11,12 @@ import PaymentBadges from '@/components/PaymentBadges'
 import { WHY_ARISE_BHUTAN } from '@/data/whyChooseUs'
 import { getLocationInfo } from '@/data/bhutanLocations'
 import { parseDayProgramme } from '@/utils/dayProgramme'
+import { isFullyPaid } from '@/utils/pricingCalculator'
+import { inrRateOf, toInr, formatInr } from '@/utils/inr'
+
+// Absolute base URL for links that must keep working inside the downloaded
+// PDF (opened offline / on another device) — never a relative path.
+const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://www.arisebhutan.com').replace(/\/+$/, '')
 
 // ── Helpers ───────────────────────────────────────────────────
 function fmtDate(d) {
@@ -180,6 +186,30 @@ export default function ItineraryVoucherPage() {
   const showPricing = it.status === 'quoted' || it.status === 'confirmed'
   const cfg = STATUS_CFG[it.status] || STATUS_CFG.pending_review
 
+  // Payment state — one source of truth for the pricing table, the Payment
+  // Status card and Payment Options (and therefore the PDF, which captures them).
+  const paymentTracked = !!px.payment_status
+  const fullyPaid      = isFullyPaid(px)
+  const hasBalance     = paymentTracked && !fullyPaid && Number(px.balance_due) > 0
+  const inrRate        = inrRateOf(px.inr_rate)
+  const invoiceUrl     = `${SITE_URL}/itinerary/${encodeURIComponent(it.booking_reference)}`
+
+  async function downloadPdf() {
+    setPdfLoading(true)
+    const wasDark = stripDarkTheme()
+    // one settle frame so html2canvas captures the light styles
+    await new Promise(r => setTimeout(r, 60))
+    try {
+      const suffix = isOpsView ? 'Ops-Copy' : 'Client-Copy'
+      await generateVoucherPDF('voucher-doc', `Arise-Bhutan-${it.booking_reference}-${suffix}.pdf`)
+    } catch (e) {
+      console.error('PDF error:', e)
+    } finally {
+      restoreDarkTheme(wasDark)
+      setPdfLoading(false)
+    }
+  }
+
   const inclusions = (tour.inclusions?.length > 0)
     ? tour.inclusions
     : DEFAULT_INCLUSIONS.map(s => s.replace('{tier}', tour.hotel_tier || '5-Star'))
@@ -247,21 +277,7 @@ export default function ItineraryVoucherPage() {
                 </div>
               )}
               <button
-                onClick={async () => {
-                  setPdfLoading(true)
-                  const wasDark = stripDarkTheme()
-                  // one settle frame so html2canvas captures the light styles
-                  await new Promise(r => setTimeout(r, 60))
-                  try {
-                    const suffix = isOpsView ? 'Ops-Copy' : 'Client-Copy'
-                    await generateVoucherPDF('voucher-doc', `Arise-Bhutan-${it.booking_reference}-${suffix}.pdf`)
-                  } catch (e) {
-                    console.error('PDF error:', e)
-                  } finally {
-                    restoreDarkTheme(wasDark)
-                    setPdfLoading(false)
-                  }
-                }}
+                onClick={downloadPdf}
                 disabled={pdfLoading}
                 className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-white text-sm font-bold transition-all shadow-lg disabled:opacity-70"
                 style={{ background: 'linear-gradient(135deg, #D97706, #B45309)' }}
@@ -853,7 +869,7 @@ export default function ItineraryVoucherPage() {
                         {px.payment_status && Number(px.amount_paid) > 0 && (
                           <tr className="bg-emerald-50 dark:bg-emerald-500/10">
                             <td className="px-4 py-2.5 text-emerald-800 dark:text-emerald-300 text-xs">
-                              Deposit Paid (Online)
+                              {fullyPaid ? 'Amount Paid' : 'Deposit Paid (Online)'}
                             </td>
                             <td className="px-4 py-2.5 text-right">
                               <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400 text-sm">
@@ -866,8 +882,9 @@ export default function ItineraryVoucherPage() {
                           </tr>
                         )}
 
-                        {px.payment_status && (
-                          px.balance_due > 0 ? (
+                        {/* Collection-method note (Card/Cash on Arrival…) only while a balance remains */}
+                        {paymentTracked && (
+                          hasBalance ? (
                             <>
                               <tr style={{ background: 'linear-gradient(90deg, #7C2D12, #9A3412)' }}>
                                 <td className="px-4 py-3 font-bold text-white text-xs uppercase tracking-wide">
@@ -892,25 +909,33 @@ export default function ItineraryVoucherPage() {
                           )
                         )}
 
-                        {!px.is_saarc && (px.payment_status && px.balance_due > 0 ? (
-                          <tr className="bg-stone-100 dark:bg-stone-700">
-                            <td className="px-4 py-2 text-stone-500 dark:text-stone-400 text-[10px]">
-                              Approx. equivalent (INR @ ₹{px.inr_rate || '83.5'}) — for balance
-                            </td>
-                            <td className="px-4 py-2 text-right font-mono text-stone-700 dark:text-stone-300 text-xs font-bold">
-                              ₹{(px.balance_due * (Number(px.inr_rate) || 83.5)).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
-                            </td>
-                          </tr>
-                        ) : px.equivalent_inr > 0 && (
-                          <tr className="bg-stone-100 dark:bg-stone-700">
-                            <td className="px-4 py-2 text-stone-500 dark:text-stone-400 text-[10px]">
-                              Approx. equivalent (INR @ ₹{px.inr_rate || '83.5'})
-                            </td>
-                            <td className="px-4 py-2 text-right font-mono text-stone-700 dark:text-stone-300 text-xs font-bold">
-                              ₹{Number(px.equivalent_inr || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
-                            </td>
-                          </tr>
-                        ))}
+                        {/* INR equivalent — computed as a number (USD × rate) and only
+                            formatted for display, via the same helper the admin Pricing tab uses. */}
+                        {!px.is_saarc && (() => {
+                          let label, inrValue
+                          if (hasBalance) {
+                            label = '— for balance'
+                            inrValue = toInr(px.balance_due, inrRate)
+                          } else if (fullyPaid) {
+                            label = '— total paid'
+                            inrValue = toInr(px.grand_total, inrRate)
+                          } else if (px.equivalent_inr > 0) {
+                            label = ''
+                            inrValue = Number(px.equivalent_inr)
+                          } else {
+                            return null
+                          }
+                          return (
+                            <tr className="bg-stone-100 dark:bg-stone-700">
+                              <td className="px-4 py-2 text-stone-500 dark:text-stone-400 text-[10px]">
+                                Approx. equivalent (INR @ ₹{inrRate}){label && ` ${label}`}
+                              </td>
+                              <td className="px-4 py-2 text-right font-mono text-stone-700 dark:text-stone-300 text-xs font-bold">
+                                {formatInr(inrValue)}
+                              </td>
+                            </tr>
+                          )
+                        })()}
                       </tfoot>
                     </table>
                   </div>
@@ -938,7 +963,7 @@ export default function ItineraryVoucherPage() {
                               </span>
                             </li>
                           )}
-                          {px.balance_due > 0 ? (
+                          {hasBalance ? (
                             <li className="flex items-center justify-between gap-3 px-4 py-2.5 text-xs bg-amber-50 dark:bg-amber-500/10">
                               <span className="font-semibold text-amber-800 dark:text-amber-300">Remaining Balance Due</span>
                               <span className="text-right shrink-0">
@@ -949,8 +974,9 @@ export default function ItineraryVoucherPage() {
                               </span>
                             </li>
                           ) : (
-                            <li className="flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                              ✓ Fully Paid
+                            <li className="flex items-center justify-between gap-3 px-4 py-2.5 text-xs bg-emerald-50 dark:bg-emerald-500/10">
+                              <span className="font-semibold text-emerald-800 dark:text-emerald-300">Payment</span>
+                              <span className="font-bold text-emerald-700 dark:text-emerald-400">Fully Paid ✓</span>
                             </li>
                           )}
                         </ul>
@@ -1007,27 +1033,57 @@ export default function ItineraryVoucherPage() {
                 Also hidden entirely on the Staff/Field copy. */}
             {showPricing && !isOpsView && (
               <div className="page-break-avoid">
-                <SectionHead>Payment Options</SectionHead>
-                <div className="no-print mt-2">
-                  <PaymentBadges />
-                </div>
+                <SectionHead>{fullyPaid ? 'Payment' : 'Payment Options'}</SectionHead>
+                {/* Card-network logos are pointless once nothing is due */}
+                {!fullyPaid && (
+                  <div className="no-print mt-2">
+                    <PaymentBadges />
+                  </div>
+                )}
 
                 {(() => {
-                  const paymentTracked   = !!px.payment_status
-                  const hasBalance       = px.balance_due > 0
-                  const isFullyPaid      = paymentTracked && !hasBalance
                   const isCashOnArrival  = px.balance_collection_method === 'cash_on_arrival'
                   const payAmount        = hasBalance ? px.balance_due : px.grand_total
 
-                  // Fully paid — nothing left to collect, so no card/wire options at all.
-                  if (isFullyPaid) {
+                  // Fully paid — nothing left to collect, so no card/wire options at all;
+                  // the pay button becomes "Check Invoice". It's a real <a> with an
+                  // absolute href + data-pdf-link, so it stays clickable inside the
+                  // downloaded PDF too. In the browser it downloads the invoice PDF.
+                  if (fullyPaid) {
                     return (
-                      <div className="mt-3 rounded-xl border border-emerald-300 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 px-5 py-4 flex items-center gap-3 page-break-avoid">
-                        <span className="w-8 h-8 rounded-full bg-emerald-600 flex items-center justify-center text-white font-bold shrink-0">✓</span>
-                        <div>
-                          <p className="font-serif font-bold text-emerald-800 dark:text-emerald-300 text-sm sm:text-base">Fully Paid — Thank You!</p>
-                          <p className="text-emerald-700 dark:text-emerald-400 text-xs mt-0.5">No further payment is required for this booking.</p>
+                      <div className="mt-3 rounded-xl border border-emerald-300 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 overflow-hidden page-break-avoid">
+                        <div className="px-5 py-4 sm:flex sm:items-center sm:justify-between gap-4">
+                          <div className="flex items-start gap-3">
+                            <span className="w-8 h-8 rounded-full bg-emerald-600 flex items-center justify-center text-white font-bold shrink-0">✓</span>
+                            <div>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <p className="font-serif font-bold text-emerald-800 dark:text-emerald-300 text-sm sm:text-base">Payment Complete</p>
+                                <span className="inline-block text-[9px] font-bold tracking-wider px-2 py-0.5 rounded-full bg-emerald-600 text-white">
+                                  PAID IN FULL
+                                </span>
+                              </div>
+                              <p className="text-emerald-700 dark:text-emerald-400 text-xs mt-1 leading-relaxed max-w-md">
+                                Thank you! This booking has been paid in full. You can view or download your invoice below.
+                              </p>
+                            </div>
+                          </div>
+                          <div className="mt-3 sm:mt-0 shrink-0 sm:text-right">
+                            <a
+                              href={invoiceUrl}
+                              data-pdf-link={invoiceUrl}
+                              onClick={(e) => { e.preventDefault(); if (!pdfLoading) downloadPdf() }}
+                              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-white text-sm font-bold transition-all shadow-md bg-emerald-600 hover:bg-emerald-700"
+                            >
+                              {pdfLoading
+                                ? <><Loader2 className="w-4 h-4 animate-spin" /> Generating…</>
+                                : <><Download className="w-4 h-4" /> Check Invoice</>}
+                            </a>
+                          </div>
                         </div>
+                        {/* Plain-text fallback for PDF viewers that block link annotations */}
+                        <p className="px-5 pb-3 text-[9px] text-emerald-700/80 dark:text-emerald-400/80 break-all">
+                          View invoice: {invoiceUrl}
+                        </p>
                       </div>
                     )
                   }
@@ -1064,6 +1120,7 @@ export default function ItineraryVoucherPage() {
                             </div>
                             <a
                               href={it.payment_link}
+                              data-pdf-link={it.payment_link}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="no-print mt-3 sm:mt-0 inline-flex items-center gap-2 shrink-0 px-5 py-2.5 rounded-xl text-white text-sm font-bold transition-all shadow-md"
@@ -1073,6 +1130,10 @@ export default function ItineraryVoucherPage() {
                               {hasBalance ? `Pay Remaining Balance (${currSym}${fmtMoney(payAmount, 0)})` : 'Pay via Credit Card'}
                             </a>
                           </div>
+                          {/* Plain-text fallback for PDF viewers that block link annotations */}
+                          <p className="px-5 pb-3 text-[9px] text-stone-500 dark:text-stone-400 break-all">
+                            Pay online: {it.payment_link}
+                          </p>
                         </div>
                       )}
 

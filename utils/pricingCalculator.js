@@ -303,3 +303,22 @@ export function computePricingV2({
 export function computeBalanceDue(grandTotal, amountPaid) {
   return Math.max(0, (Number(grandTotal) || 0) - (Number(amountPaid) || 0))
 }
+
+/**
+ * Whether a tracked itinerary's pricing counts as fully paid — either admin
+ * explicitly marked it "Fully Paid", or the stored balance is zero/negative.
+ *
+ * The explicit status matters: choosing "Fully Paid" in admin records the
+ * amount paid as Math.round(grandTotal), so a GST-fractional total (e.g.
+ * $150.15) leaves a stored balance_due of a few cents that must NOT be
+ * treated as money still owed.
+ *
+ * Untracked (legacy) pricing with no payment_status is never "fully paid".
+ */
+export function isFullyPaid(pricing) {
+  const status = String(pricing?.payment_status || '').trim().toLowerCase().replace(/[\s-]+/g, '_')
+  if (!status) return false
+  if (status === 'fully_paid') return true
+  const bal = pricing?.balance_due
+  return bal !== null && bal !== undefined && bal !== '' && Number(bal) <= 0
+}

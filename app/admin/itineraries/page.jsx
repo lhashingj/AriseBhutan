@@ -23,6 +23,7 @@ import {
 } from '@/data/flightSchedule'
 import { tours as TOUR_PACKAGES } from '@/data/tours'
 import { parseDayProgramme } from '@/utils/dayProgramme'
+import { toInr, formatInr } from '@/utils/inr'
 
 // ── Build a day_by_day array from a real tour package (used when an
 //    admin starts a new voucher "from a package" for a WhatsApp/offline lead) ──
@@ -586,7 +587,7 @@ function EditDrawer({ itinerary, onClose, onSaved, onDeleted }) {
       gst:                     calcV2.gst,
       package_cost:            calcV2.pkgCost,
       grand_total:             calcV2.grandTotal,
-      equivalent_inr:          !calcV2.isSaarc ? calcV2.grandTotal * (Number(inrRate) || 83.5) : 0,
+      equivalent_inr:          !calcV2.isSaarc ? toInr(calcV2.grandTotal, inrRate) : 0,
       // payment tracking
       payment_status:            paymentStatus,
       amount_paid:               Number(amountPaid) || 0,
@@ -625,7 +626,7 @@ function EditDrawer({ itinerary, onClose, onSaved, onDeleted }) {
       gst:                  calc.gst,
       package_cost:         calc.pkgCost,
       grand_total:          calc.grandTotal,
-      equivalent_inr:       !calc.isSaarc ? calc.grandTotal * (Number(inrRate) || 83.5) : 0,
+      equivalent_inr:       !calc.isSaarc ? toInr(calc.grandTotal, inrRate) : 0,
       // payment tracking
       payment_status:            paymentStatus,
       amount_paid:               Number(amountPaid) || 0,
@@ -2466,7 +2467,7 @@ function EditDrawer({ itinerary, onClose, onSaved, onDeleted }) {
                         />
                       </div>
                       <span className="font-mono text-amber-600 text-xs font-semibold">
-                        ₹{(activeCalc.grandTotal * (Number(inrRate) || 83.5)).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                        {formatInr(toInr(activeCalc.grandTotal, inrRate))}
                       </span>
                     </div>
                   )}

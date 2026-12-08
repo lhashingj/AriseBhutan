@@ -34,6 +34,14 @@ export async function generateVoucherPDF(
     )
   )
 
+  // html2canvas flattens the page into one image, so <a> links are lost.
+  // Any element marked data-pdf-link="https://…" gets a real clickable link
+  // annotation laid over its position in the PDF. Positions are measured on
+  // the *clone* (after it's resized to 1100px), since that's the layout
+  // html2canvas actually renders — measuring the live DOM would be off.
+  // Stored as fractions of the captured element so canvas scale is irrelevant.
+  let linkBoxes = []
+
   const canvas = await html2canvas(el, {
     scale: 2,
     useCORS: true,
@@ -43,6 +51,21 @@ export async function generateVoucherPDF(
     onclone: (_doc, clone) => {
       clone.style.width = '1100px'
       clone.style.boxShadow = 'none'
+      const root = clone.getBoundingClientRect()
+      if (!root.width || !root.height) return
+      linkBoxes = Array.from(clone.querySelectorAll('[data-pdf-link]'))
+        .map((node) => {
+          const url = node.getAttribute('data-pdf-link')
+          const r = node.getBoundingClientRect()
+          return {
+            url,
+            x: (r.left - root.left) / root.width,
+            y: (r.top  - root.top)  / root.height,
+            w: r.width  / root.width,
+            h: r.height / root.height,
+          }
+        })
+        .filter((b) => /^https?:\/\//i.test(b.url || '') && b.w > 0 && b.h > 0)
     },
   })
 
@@ -65,6 +88,24 @@ export async function generateVoucherPDF(
     pdf.addImage(imgData, 'JPEG', 0, yShift, imgW, imgH)
     yShift -= pageH
     remaining -= pageH
+  }
+
+  // Clickable link areas — page N shows the image shifted up by N*pageH, so a
+  // box at absolute y lands on page floor(y / pageH). A box straddling a page
+  // break is split so both visible halves stay clickable.
+  const pageCount = pdf.getNumberOfPages()
+  for (const b of linkBoxes) {
+    const x = b.x * imgW
+    const w = b.w * imgW
+    const top = b.y * imgH
+    const bottom = top + b.h * imgH
+    for (let p = Math.floor(top / pageH); p < pageCount && p * pageH < bottom; p++) {
+      const segTop    = Math.max(top, p * pageH)
+      const segBottom = Math.min(bottom, (p + 1) * pageH)
+      if (segBottom - segTop < 0.5) continue
+      pdf.setPage(p + 1)
+      pdf.link(x, segTop - p * pageH, w, segBottom - segTop, { url: b.url })
+    }
   }
 
   pdf.save(filename)

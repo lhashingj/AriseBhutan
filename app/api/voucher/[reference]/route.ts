@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
+import { isFullyPaid } from '@/utils/pricingCalculator'
 
 // This reads live pricing/payment data that admin edits constantly — never
 // let it be cached at the edge, in a CDN, or in the browser's HTTP cache.
@@ -23,8 +24,10 @@ type Access = 'admin' | 'client' | 'ops'
 function stripFinancials(itinerary: Record<string, any>) {
   const { pricing, payment_link, ...rest } = itinerary
 
+  // A "Fully Paid" booking can still carry a few cents of stored balance_due
+  // (admin rounds amount_paid) — never ask the guide to collect that.
   const collection_note =
-    pricing?.balance_collection_method === 'cash_on_arrival' && Number(pricing?.balance_due) > 0
+    pricing?.balance_collection_method === 'cash_on_arrival' && Number(pricing?.balance_due) > 0 && !isFullyPaid(pricing)
       ? {
           amount: pricing.balance_due,
           sym: pricing.is_saarc ? '₹' : '$',
