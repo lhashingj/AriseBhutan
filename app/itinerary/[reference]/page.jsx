@@ -13,7 +13,7 @@ import { getLocationInfo } from '@/data/bhutanLocations'
 import { parseDayProgramme } from '@/utils/dayProgramme'
 import { isFullyPaid } from '@/utils/pricingCalculator'
 import { inrRateOf, toInr, formatInr } from '@/utils/inr'
-import { resolveBhutanPaymentsUrl } from '@/utils/bhutanPayments'
+import { buildPaymentSchedule, resolvePaymentLinks, fmtScheduleDate } from '@/utils/paymentPlan'
 import { DEFAULT_INCLUSIONS, DEFAULT_EXCLUSIONS, DEFAULT_CANCELLATION, BALANCE_METHOD_LABEL } from '@/utils/voucherDefaults'
 
 
@@ -172,7 +172,16 @@ export default function ItineraryVoucherPage() {
   const fullyPaid      = isFullyPaid(px)
   const hasBalance     = paymentTracked && !fullyPaid && Number(px.balance_due) > 0
   const inrRate        = inrRateOf(px.inr_rate)
-  const receiptUrl     = fullyPaid ? resolveBhutanPaymentsUrl(px) : null
+  // Deposit + Balance plan (null for full-payment bookings, incl. all older ones)
+  const schedule       = buildPaymentSchedule(px)
+  const links          = resolvePaymentLinks(px)
+  const receiptUrl     = fullyPaid ? links.receiptUrl : null
+  // Deposit-plan amounts are shown to the cent ($616.50); full-payment
+  // bookings keep their whole-dollar display exactly as before.
+  const payDec         = schedule ? 2 : 0
+  const pmoney         = (n) => `${currSym}${fmtMoney(n, payDec)}`
+  const balanceByDate  = schedule ? fmtScheduleDate(schedule.balance.dueDate) : ''
+  const methodLabel    = BALANCE_METHOD_LABEL[px.balance_collection_method] || 'Payable before departure'
 
   async function downloadPdf() {
     setPdfLoading(true)
@@ -877,11 +886,11 @@ export default function ItineraryVoucherPage() {
                         {px.payment_status && Number(px.amount_paid) > 0 && (
                           <tr className="bg-emerald-50 dark:bg-emerald-500/10">
                             <td className="px-4 py-2.5 text-emerald-800 dark:text-emerald-300 text-xs">
-                              {fullyPaid ? 'Amount Paid' : 'Deposit Paid (Online)'}
+                              {fullyPaid ? 'Amount Paid' : schedule ? 'Deposit Paid' : 'Deposit Paid (Online)'}
                             </td>
                             <td className="px-4 py-2.5 text-right">
                               <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400 text-sm">
-                                − {currSym}{fmtMoney(px.amount_paid, 0)}
+                                − {pmoney(px.amount_paid)}
                               </span>
                               <span className="ml-2 inline-block align-middle text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-600 text-white">
                                 PAID
@@ -899,12 +908,14 @@ export default function ItineraryVoucherPage() {
                                   Total Balance Due
                                 </td>
                                 <td className="px-4 py-3 text-right font-black text-lg text-white" style={{ fontFamily: 'monospace' }}>
-                                  {currSym}{fmtMoney(px.balance_due, 0)}
+                                  {pmoney(px.balance_due)}
                                 </td>
                               </tr>
                               <tr className="bg-stone-50 dark:bg-stone-800/50">
                                 <td colSpan={2} className="px-4 py-1.5 text-[10px] text-stone-500 dark:text-stone-400 italic">
-                                  ({BALANCE_METHOD_LABEL[px.balance_collection_method] || 'Payable before departure'})
+                                  ({schedule && !schedule.depositPaid
+                                    ? `Deposit ${pmoney(schedule.deposit.amount)} due ${schedule.deposit.due.type === 'date' ? `by ${fmtScheduleDate(schedule.deposit.due.date)}` : 'on confirmation'} · balance ${pmoney(schedule.balance.amount)} ${balanceByDate ? `by ${balanceByDate}` : 'before departure'}`
+                                    : `${methodLabel}${balanceByDate ? ` — by ${balanceByDate}` : ''}`})
                                 </td>
                               </tr>
                             </>
@@ -959,15 +970,56 @@ export default function ItineraryVoucherPage() {
                         <ul className="divide-y divide-stone-100 dark:divide-stone-700/60">
                           <li className="flex items-center justify-between px-4 py-2.5 text-xs">
                             <span className="text-stone-600 dark:text-stone-400">Total Tour Cost</span>
-                            <span className="font-mono font-semibold text-stone-800 dark:text-stone-100">{currSym}{fmtMoney(px.grand_total, 0)}</span>
+                            <span className="font-mono font-semibold text-stone-800 dark:text-stone-100">{pmoney(px.grand_total)}</span>
                           </li>
+                          {schedule && !fullyPaid ? (
+                            /* Deposit + Balance plan, not yet fully paid */
+                            schedule.depositPaid ? (
+                              <>
+                                <li className="flex items-center justify-between px-4 py-2.5 text-xs bg-emerald-50 dark:bg-emerald-500/10">
+                                  <span className="font-semibold text-emerald-800 dark:text-emerald-300">Deposit Received ✓</span>
+                                  <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">{pmoney(px.amount_paid)}</span>
+                                </li>
+                                <li className={`flex items-center justify-between gap-3 px-4 py-2.5 text-xs ${schedule.balance.status === 'overdue' ? 'bg-red-50 dark:bg-red-500/10' : 'bg-amber-50 dark:bg-amber-500/10'}`}>
+                                  <span className={`font-semibold ${schedule.balance.status === 'overdue' ? 'text-red-700 dark:text-red-300' : 'text-amber-800 dark:text-amber-300'}`}>
+                                    Remaining Balance Due{schedule.balance.status === 'overdue' ? ' — Overdue' : ''}
+                                  </span>
+                                  <span className="text-right shrink-0">
+                                    <span className={`block font-mono font-bold ${schedule.balance.status === 'overdue' ? 'text-red-700 dark:text-red-400' : 'text-amber-700 dark:text-amber-400'}`}>{pmoney(px.balance_due)}</span>
+                                    <span className="block text-[9px] text-amber-700/70 dark:text-amber-400/70">
+                                      {balanceByDate ? `by ${balanceByDate} · ` : ''}{methodLabel}
+                                    </span>
+                                  </span>
+                                </li>
+                              </>
+                            ) : (
+                              <>
+                                <li className="flex items-center justify-between gap-3 px-4 py-2.5 text-xs bg-amber-50 dark:bg-amber-500/10">
+                                  <span className="font-semibold text-amber-800 dark:text-amber-300">Deposit Due ({schedule.deposit.pct}%)</span>
+                                  <span className="text-right shrink-0">
+                                    <span className="block font-mono font-bold text-amber-700 dark:text-amber-400">{pmoney(schedule.deposit.amount)}</span>
+                                    <span className="block text-[9px] text-amber-700/70 dark:text-amber-400/70">
+                                      {schedule.deposit.due.type === 'date' ? `by ${fmtScheduleDate(schedule.deposit.due.date)}` : 'on confirmation'}
+                                    </span>
+                                  </span>
+                                </li>
+                                <li className="flex items-center justify-between gap-3 px-4 py-2.5 text-xs">
+                                  <span className="text-stone-600 dark:text-stone-400">Balance ({schedule.balance.pct}%)</span>
+                                  <span className="text-right shrink-0">
+                                    <span className="block font-mono font-semibold text-stone-800 dark:text-stone-100">{pmoney(schedule.balance.amount)}</span>
+                                    {balanceByDate && <span className="block text-[9px] text-stone-500 dark:text-stone-400">by {balanceByDate}</span>}
+                                  </span>
+                                </li>
+                              </>
+                            )
+                          ) : (<>
                           {Number(px.amount_paid) > 0 && (
                             <li className="flex items-center justify-between px-4 py-2.5 text-xs">
                               <span className="text-stone-600 dark:text-stone-400">
                                 Amount Paid{px.payment_status === 'partial' ? ' (Deposit)' : ''}
                               </span>
                               <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
-                                {currSym}{fmtMoney(px.amount_paid, 0)}
+                                {pmoney(px.amount_paid)}
                               </span>
                             </li>
                           )}
@@ -975,9 +1027,9 @@ export default function ItineraryVoucherPage() {
                             <li className="flex items-center justify-between gap-3 px-4 py-2.5 text-xs bg-amber-50 dark:bg-amber-500/10">
                               <span className="font-semibold text-amber-800 dark:text-amber-300">Remaining Balance Due</span>
                               <span className="text-right shrink-0">
-                                <span className="block font-mono font-bold text-amber-700 dark:text-amber-400">{currSym}{fmtMoney(px.balance_due, 0)}</span>
+                                <span className="block font-mono font-bold text-amber-700 dark:text-amber-400">{pmoney(px.balance_due)}</span>
                                 <span className="block text-[9px] text-amber-700/70 dark:text-amber-400/70">
-                                  {BALANCE_METHOD_LABEL[px.balance_collection_method] || 'Payable before departure'}
+                                  {methodLabel}
                                 </span>
                               </span>
                             </li>
@@ -987,6 +1039,7 @@ export default function ItineraryVoucherPage() {
                               <span className="font-bold text-emerald-700 dark:text-emerald-400">Fully Paid ✓</span>
                             </li>
                           )}
+                          </>)}
                         </ul>
                       </div>
                     ) : (
@@ -1021,6 +1074,9 @@ export default function ItineraryVoucherPage() {
                                 : 'Regional rate applies: SDF ₹1,200/pax/night.')
                             : 'International SDF: $100/pax/night.',
                           'GST (5%) applies only to designated taxable items, itemized above.',
+                          ...(schedule && !fullyPaid ? [
+                            `${schedule.deposit.pct}% deposit confirms your booking. Balance due by ${balanceByDate || 'the date advised'}. A payment link will be emailed before the due date.`,
+                          ] : []),
                           'Quote valid 14 days from issue date.',
                           'Group discounts available for 10+ pax.',
                         ].map((n, i) => (
@@ -1032,6 +1088,55 @@ export default function ItineraryVoucherPage() {
                     </div>
                   </div>
                 </div>
+
+                {/* Payment Schedule — Deposit + Balance bookings only */}
+                {schedule && (
+                  <div className="mt-4 rounded-xl border border-stone-200 dark:border-stone-700 overflow-hidden page-break-avoid">
+                    <div className="px-4 py-2.5 flex items-center justify-between" style={{ background: 'linear-gradient(90deg, #92400E, #D97706)' }}>
+                      <p className="text-white text-[10px] font-bold uppercase tracking-widest">Payment Schedule</p>
+                      <p className="text-amber-100 text-[10px] font-semibold">{pmoney(schedule.total)} total</p>
+                    </div>
+                    <ul className="divide-y divide-stone-100 dark:divide-stone-700/60">
+                      {[
+                        {
+                          key: 'deposit',
+                          label: `Deposit (${schedule.deposit.pct}%)`,
+                          due: schedule.deposit.due.type === 'date' ? `due by ${fmtScheduleDate(schedule.deposit.due.date)}` : 'due on confirmation',
+                          amount: schedule.deposit.amount,
+                          status: schedule.deposit.status,
+                        },
+                        {
+                          key: 'balance',
+                          label: `Balance (${schedule.balance.pct}%)`,
+                          due: balanceByDate ? `due by ${balanceByDate}` : 'due before departure',
+                          amount: schedule.balance.amount,
+                          status: schedule.balance.status,
+                        },
+                      ].map(row => {
+                        const badge = {
+                          paid:    { text: 'PAID',    cls: 'bg-emerald-600 text-white' },
+                          due:     { text: 'DUE',     cls: 'bg-amber-500 text-white' },
+                          overdue: { text: 'OVERDUE', cls: 'bg-red-600 text-white' },
+                        }[row.status]
+                        return (
+                          <li key={row.key} className="flex items-center gap-3 px-4 py-3 text-xs">
+                            <div className="flex-1 min-w-0">
+                              <p className="font-semibold text-stone-800 dark:text-stone-100">{row.label}</p>
+                              <p className={`text-[10px] ${row.status === 'overdue' ? 'text-red-600 dark:text-red-400 font-semibold' : 'text-stone-500 dark:text-stone-400'}`}>{row.due}</p>
+                            </div>
+                            <div className="text-right">
+                              <p className="font-mono font-bold text-stone-800 dark:text-stone-100">{pmoney(row.amount)}</p>
+                              {!px.is_saarc && (
+                                <p className="font-mono text-[10px] text-stone-500 dark:text-stone-400">≈ {formatInr(toInr(row.amount, inrRate))}</p>
+                              )}
+                            </div>
+                            <span className={`w-[68px] text-center text-[9px] font-bold tracking-wider px-2 py-1 rounded-full ${badge.cls}`}>{badge.text}</span>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  </div>
+                )}
               </div>
             )}
 
@@ -1102,7 +1207,7 @@ export default function ItineraryVoucherPage() {
 
                   // A balance remains and it's specifically cash-on-arrival — no online
                   // action for the client to take, just a clear instruction.
-                  if (hasBalance && isCashOnArrival) {
+                  if (hasBalance && isCashOnArrival && (!schedule || schedule.depositPaid)) {
                     return (
                       <div className="mt-3 rounded-xl border border-amber-300 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-5 py-4 flex items-center gap-3 page-break-avoid">
                         <CreditCard className="w-6 h-6 text-amber-700 dark:text-amber-400 shrink-0" />
@@ -1113,11 +1218,86 @@ export default function ItineraryVoucherPage() {
                     )
                   }
 
+                  // Deposit + Balance plan — pay the deposit, or (deposit received)
+                  // check its receipt and pay the balance. Every button is a real
+                  // <a> with an absolute URL (clickable in the PDF) and the URL is
+                  // printed underneath for viewers that block links.
+                  const payBtn = (href, label, tone = 'orange') => (
+                    <a
+                      href={href}
+                      data-pdf-link={href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={`inline-flex items-center gap-2 shrink-0 px-5 py-2.5 rounded-xl text-sm font-bold transition-all shadow-md ${
+                        tone === 'green' ? 'text-emerald-700 dark:text-emerald-300 bg-white dark:bg-stone-900 border border-emerald-500/60' : 'text-white'
+                      }`}
+                      style={tone === 'green' ? undefined : { background: 'linear-gradient(135deg, #D97706, #B45309)' }}
+                    >
+                      {tone === 'green' ? <ExternalLink className="w-4 h-4" /> : <CreditCard className="w-4 h-4" />}
+                      {label}
+                    </a>
+                  )
+                  const linkNote = (label, href) => (
+                    <p key={label} className="text-[9px] text-stone-500 dark:text-stone-400 break-all">{label}: {href}</p>
+                  )
+                  const depositPlanCard = schedule && (
+                    <div className="mt-3 rounded-xl border border-amber-200 dark:border-amber-500/30 bg-gradient-to-br from-amber-50 to-white dark:from-amber-500/10 dark:to-stone-900 overflow-hidden page-break-avoid">
+                      <div className="px-5 py-4 sm:flex sm:items-center sm:justify-between gap-4">
+                        <div>
+                          {schedule.depositPaid ? (
+                            <>
+                              <p className="flex items-center gap-2 font-serif font-bold text-emerald-700 dark:text-emerald-300 text-sm sm:text-base">
+                                <span className="w-5 h-5 rounded-full bg-emerald-600 text-white text-[11px] flex items-center justify-center">✓</span>
+                                Deposit Received
+                              </p>
+                              <p className="text-stone-600 dark:text-stone-300 text-xs mt-1 leading-relaxed max-w-md">
+                                Remaining balance of <strong>{pmoney(px.balance_due)}</strong>
+                                {balanceByDate ? <> due by <strong>{balanceByDate}</strong></> : null}
+                                {schedule.balance.status === 'overdue' && <span className="text-red-600 dark:text-red-400 font-semibold"> — overdue</span>}.
+                                {px.balance_collection_method === 'card_on_arrival' && <> Payable by Card upon Arrival.</>}
+                              </p>
+                            </>
+                          ) : (
+                            <>
+                              <p className="flex items-center gap-2 font-serif font-bold text-stone-900 dark:text-stone-50 text-sm sm:text-base">
+                                <CreditCard className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                                Pay {schedule.deposit.pct}% Deposit to Confirm
+                              </p>
+                              <p className="text-stone-500 dark:text-stone-400 text-xs mt-1 leading-relaxed max-w-md">
+                                Your deposit of {pmoney(schedule.deposit.amount)} confirms the booking. The balance of {pmoney(schedule.balance.amount)}
+                                {balanceByDate ? ` is due by ${balanceByDate}` : ' is due before departure'}. Card payments are processed securely via Bhutan Payments / BNB.
+                              </p>
+                            </>
+                          )}
+                        </div>
+                        <div className="mt-3 sm:mt-0 flex flex-col sm:items-end gap-2 shrink-0">
+                          {schedule.depositPaid ? (
+                            <>
+                              {links.depositUrl && payBtn(links.depositUrl, 'Check Deposit Receipt', 'green')}
+                              {links.balanceUrl
+                                ? payBtn(links.balanceUrl, `Pay Remaining Balance (${pmoney(px.balance_due)})`)
+                                : <p className="text-xs italic text-stone-500 dark:text-stone-400">Payment link will be sent by email</p>}
+                            </>
+                          ) : links.depositUrl
+                            ? payBtn(links.depositUrl, `Pay ${schedule.deposit.pct}% Deposit (${pmoney(schedule.deposit.amount)})`)
+                            : <p className="text-xs italic text-stone-500 dark:text-stone-400">Payment link will be sent by email</p>}
+                        </div>
+                      </div>
+                      {(() => {
+                        const notes = schedule.depositPaid
+                          ? [links.depositUrl && linkNote('Deposit receipt', links.depositUrl), links.balanceUrl && linkNote('Pay balance', links.balanceUrl)]
+                          : [links.depositUrl && linkNote('Pay deposit', links.depositUrl)]
+                        return notes.some(Boolean) ? <div className="px-5 pb-3 space-y-0.5">{notes}</div> : null
+                      })()}
+                    </div>
+                  )
+                  const hasOnlineOption = schedule ? !!(links.depositUrl || links.balanceUrl) : !!it.payment_link
+
                   // Default — full amount if nothing tracked yet, or the remaining balance
                   // if a deposit's already on record (card_on_arrival / bank_transfer / untracked).
                   return (
                     <>
-                      {it.payment_link && (
+                      {schedule ? depositPlanCard : it.payment_link && (
                         <div className="mt-3 rounded-xl border border-amber-200 dark:border-amber-500/30 bg-gradient-to-br from-amber-50 to-white dark:from-amber-500/10 dark:to-stone-900 overflow-hidden page-break-avoid">
                           <div className="px-5 py-4 sm:flex sm:items-center sm:justify-between gap-4">
                             <div>
@@ -1150,7 +1330,7 @@ export default function ItineraryVoucherPage() {
                       )}
 
                       <p className="mt-4 mb-1 text-[10px] font-bold uppercase tracking-widest text-stone-400 dark:text-stone-500">
-                        {it.payment_link ? 'Or pay by international wire transfer (SWIFT)' : 'International Wire Transfer (SWIFT)'}
+                        {hasOnlineOption ? 'Or pay by international wire transfer (SWIFT)' : 'International Wire Transfer (SWIFT)'}
                       </p>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5 mt-2">
                         {/* Local Currency (BTN) Account */}

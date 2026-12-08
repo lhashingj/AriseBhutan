@@ -29,5 +29,6 @@ export const DEFAULT_CANCELLATION = [
 export const BALANCE_METHOD_LABEL = {
   cash_on_arrival: 'Payable in Cash upon Arrival',
   card_on_arrival: 'Payable by Card upon Arrival',
-  bank_transfer:   'Payable via Bank Transfer',
+  bank_transfer:   'Payable via Bank Transfer (SWIFT)',
+  online_link:     'Payable via online payment link',
 }

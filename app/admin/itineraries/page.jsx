@@ -25,6 +25,10 @@ import { tours as TOUR_PACKAGES } from '@/data/tours'
 import { parseDayProgramme } from '@/utils/dayProgramme'
 import { toInr, formatInr } from '@/utils/inr'
 import { normalizeBhutanPaymentsUrl } from '@/utils/bhutanPayments'
+import {
+  PLAN_FULL, PLAN_DEPOSIT, DEFAULT_DEPOSIT_PCT, computeDepositSplit, defaultBalanceDueDate,
+  resolvePaymentLinks, round2,
+} from '@/utils/paymentPlan'
 
 // ── Build a day_by_day array from a real tour package (used when an
 //    admin starts a new voucher "from a package" for a WhatsApp/offline lead) ──
@@ -313,10 +317,29 @@ function EditDrawer({ itinerary, onClose, onSaved, onDeleted }) {
   // the grand total is, not about how that total was itemized.
   const [paymentStatus, setPaymentStatus] = useState(itinerary.pricing?.payment_status || 'unpaid')
   const [amountPaid,    setAmountPaid]    = useState(itinerary.pricing?.amount_paid    ?? '')
-  const [balanceMethod, setBalanceMethod] = useState(itinerary.pricing?.balance_collection_method || 'cash_on_arrival')
-  // Per-booking Bhutan Payments receipt link — the client's "Check Invoice" button
-  const [bhutanPaymentsUrl, setBhutanPaymentsUrl] = useState(itinerary.pricing?.bhutan_payments_url ?? '')
-  const bhutanPaymentsResolved = normalizeBhutanPaymentsUrl(bhutanPaymentsUrl)
+  const [balanceMethod, setBalanceMethod] = useState(itinerary.pricing?.balance_collection_method || 'online_link')
+
+  // Payment plan — full payment, or deposit + balance (see utils/paymentPlan.js).
+  // Old bookings have no payment_plan → treated as full payment.
+  const [paymentPlan,   setPaymentPlan]   = useState(itinerary.pricing?.payment_plan || PLAN_FULL)
+  const [depositPct,    setDepositPct]    = useState(itinerary.pricing?.deposit_pct ?? DEFAULT_DEPOSIT_PCT)
+  // '' = auto (grand total × %); a value = typed by hand
+  const [depositManual, setDepositManual] = useState(
+    itinerary.pricing?.deposit_amount_is_manual ? String(itinerary.pricing?.deposit_amount ?? '') : '')
+  const [depositDue,     setDepositDue]     = useState(itinerary.pricing?.deposit_due || 'on_confirmation')
+  const [depositDueDate, setDepositDueDate] = useState(itinerary.pricing?.deposit_due_date || '')
+  // '' = auto (30 days before the tour start date on the Tour tab)
+  const [balanceDueDateManual, setBalanceDueDateManual] = useState(
+    itinerary.pricing?.balance_due_date_is_manual ? (itinerary.pricing?.balance_due_date || '') : '')
+
+  // Deposit / balance payment & receipt links. A legacy single
+  // bhutan_payments_url is moved into the right field on load (deposit if
+  // not fully paid, balance if fully paid) — resolvePaymentLinks() does that.
+  const initialLinks = resolvePaymentLinks(itinerary.pricing || {})
+  const [depositUrl, setDepositUrl] = useState(itinerary.pricing?.deposit_payment_url ?? initialLinks.depositUrl ?? '')
+  const [balanceUrl, setBalanceUrl] = useState(itinerary.pricing?.balance_payment_url ?? initialLinks.balanceUrl ?? '')
+  const depositUrlResolved = normalizeBhutanPaymentsUrl(depositUrl)
+  const balanceUrlResolved = normalizeBhutanPaymentsUrl(balanceUrl)
 
   const DEFAULT_INCLUSIONS = [
     'Accommodation as per itinerary',
@@ -449,6 +472,35 @@ function EditDrawer({ itinerary, onClose, onSaved, onDeleted }) {
   // package cost, GST, grand total).
   const activeCalc = isV2Pricing ? calcV2 : calc
   const balanceDue  = computeBalanceDue(activeCalc.grandTotal, amountPaid)
+  const isDepositPlanSel = paymentPlan === PLAN_DEPOSIT
+  const depositSplit = computeDepositSplit(activeCalc.grandTotal, depositPct, depositManual)
+  const balanceDueDateAuto = defaultBalanceDueDate(tourSummary.departure_date)
+  const balanceDueDate = balanceDueDateManual || balanceDueDateAuto
+
+  // Everything Payment Tracking saves — identical for v1 and v2 pricing.
+  function paymentFields(grandTotal) {
+    const split = computeDepositSplit(grandTotal, depositPct, depositManual)
+    return {
+      payment_status:            paymentStatus,
+      amount_paid:               Number(amountPaid) || 0,
+      balance_due:               computeBalanceDue(grandTotal, amountPaid),
+      balance_collection_method: balanceMethod,
+      payment_plan:              paymentPlan,
+      deposit_pct:               split.pct,
+      deposit_amount:            split.deposit,
+      deposit_amount_is_manual:  split.isManual,
+      balance_amount:            split.balance,
+      deposit_due:               depositDue,
+      deposit_due_date:          depositDue === 'date' ? (depositDueDate || null) : null,
+      balance_due_date:          balanceDueDate || null,
+      balance_due_date_is_manual: !!balanceDueDateManual,
+      deposit_payment_url:       depositUrlResolved,
+      balance_payment_url:       balanceUrlResolved,
+      // legacy single link — superseded by the two fields above
+      bhutan_payments_url:       null,
+      ...(itinerary.pricing?.bhutan_payments_id ? { bhutan_payments_id: itinerary.pricing.bhutan_payments_id } : {}),
+    }
+  }
 
   // ── flight helpers ─────────────────────────────────────────
   function addFlight() {
@@ -593,12 +645,7 @@ function EditDrawer({ itinerary, onClose, onSaved, onDeleted }) {
       grand_total:             calcV2.grandTotal,
       equivalent_inr:          !calcV2.isSaarc ? toInr(calcV2.grandTotal, inrRate) : 0,
       // payment tracking
-      payment_status:            paymentStatus,
-      amount_paid:               Number(amountPaid) || 0,
-      balance_due:                computeBalanceDue(calcV2.grandTotal, amountPaid),
-      balance_collection_method: balanceMethod,
-      bhutan_payments_url:       bhutanPaymentsResolved,
-      ...(itinerary.pricing?.bhutan_payments_id ? { bhutan_payments_id: itinerary.pricing.bhutan_payments_id } : {}),
+      ...paymentFields(calcV2.grandTotal),
     } : {
       // inputs
       adult_pax:            Number(adultPax)          || 0,
@@ -634,12 +681,7 @@ function EditDrawer({ itinerary, onClose, onSaved, onDeleted }) {
       grand_total:          calc.grandTotal,
       equivalent_inr:       !calc.isSaarc ? toInr(calc.grandTotal, inrRate) : 0,
       // payment tracking
-      payment_status:            paymentStatus,
-      amount_paid:               Number(amountPaid) || 0,
-      balance_due:                computeBalanceDue(calc.grandTotal, amountPaid),
-      balance_collection_method: balanceMethod,
-      bhutan_payments_url:       bhutanPaymentsResolved,
-      ...(itinerary.pricing?.bhutan_payments_id ? { bhutan_payments_id: itinerary.pricing.bhutan_payments_id } : {}),
+      ...paymentFields(calc.grandTotal),
     }
 
     // Sync group_size with total pax if all pax fields are set
@@ -2487,6 +2529,92 @@ function EditDrawer({ itinerary, onClose, onSaved, onDeleted }) {
               <div className="bg-stone-800/60 rounded-2xl border border-white/5 p-5 space-y-3">
                 <p className="text-[10px] font-bold uppercase tracking-widest text-stone-500">Payment Tracking</p>
 
+                {/* Payment plan */}
+                <div>
+                  <label className="text-[10px] text-stone-400 uppercase tracking-wider block mb-1.5">Payment Plan</label>
+                  <select value={paymentPlan} onChange={e => setPaymentPlan(e.target.value)} className={inp}>
+                    <option value={PLAN_FULL}>Full payment</option>
+                    <option value={PLAN_DEPOSIT}>Deposit + Balance</option>
+                  </select>
+                </div>
+
+                {isDepositPlanSel && (
+                  <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-4 space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div>
+                        <label className="text-[10px] text-stone-400 uppercase tracking-wider block mb-1.5">Deposit %</label>
+                        <div className="relative">
+                          <input
+                            type="number" min="0" max="100" step="1"
+                            value={depositPct}
+                            onChange={e => setDepositPct(e.target.value)}
+                            className={`${inp} pr-7`}
+                          />
+                          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-500 text-sm">%</span>
+                        </div>
+                      </div>
+                      <div>
+                        <label className="text-[10px] text-stone-400 uppercase tracking-wider block mb-1.5">Deposit Amount</label>
+                        <div className="relative">
+                          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-500 text-sm">{activeCalc.sym}</span>
+                          <input
+                            type="number" min="0" step="0.01"
+                            value={depositManual !== '' ? depositManual : depositSplit.deposit.toFixed(2)}
+                            onChange={e => setDepositManual(e.target.value)}
+                            className={`${inp} pl-7`}
+                          />
+                        </div>
+                        {depositManual !== '' ? (
+                          <button type="button" onClick={() => setDepositManual('')} className="text-[10px] text-amber-400 hover:text-amber-300 mt-1">
+                            Edited by hand · reset to {depositSplit.pct}%
+                          </button>
+                        ) : (
+                          <p className="text-[10px] text-stone-500 mt-1">Grand total × {depositSplit.pct}% — edit to override</p>
+                        )}
+                      </div>
+                      <div>
+                        <label className="text-[10px] text-stone-400 uppercase tracking-wider block mb-1.5">Balance Amount</label>
+                        <div className={`${inp} font-mono text-stone-300 bg-stone-900/40 cursor-default`}>
+                          {activeCalc.sym}{depositSplit.balance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="text-[10px] text-stone-400 uppercase tracking-wider block mb-1.5">Deposit Due</label>
+                        <div className="flex gap-2">
+                          <select value={depositDue} onChange={e => setDepositDue(e.target.value)} className={inp}>
+                            <option value="on_confirmation">On confirmation</option>
+                            <option value="date">On a date…</option>
+                          </select>
+                          {depositDue === 'date' && (
+                            <input type="date" value={depositDueDate} onChange={e => setDepositDueDate(e.target.value)} className={inp} />
+                          )}
+                        </div>
+                      </div>
+                      <div>
+                        <label className="text-[10px] text-stone-400 uppercase tracking-wider block mb-1.5">Balance Due Date</label>
+                        <input
+                          type="date"
+                          value={balanceDueDate}
+                          onChange={e => setBalanceDueDateManual(e.target.value)}
+                          className={inp}
+                        />
+                        {balanceDueDateManual ? (
+                          <button type="button" onClick={() => setBalanceDueDateManual('')} className="text-[10px] text-amber-400 hover:text-amber-300 mt-1">
+                            Picked by hand · reset to 30 days before the tour
+                          </button>
+                        ) : (
+                          <p className="text-[10px] text-stone-500 mt-1">
+                            {balanceDueDateAuto ? '30 days before the tour start (Tour tab)' : 'Set the tour start date on the Tour tab, or pick a date'}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="text-[10px] text-stone-400 uppercase tracking-wider block mb-1.5">Payment Status</label>
@@ -2495,13 +2623,17 @@ function EditDrawer({ itinerary, onClose, onSaved, onDeleted }) {
                       onChange={e => {
                         const next = e.target.value
                         setPaymentStatus(next)
-                        if (next === 'fully_paid') setAmountPaid(String(Math.round(activeCalc.grandTotal)))
+                        const received = Number(amountPaid) || 0
+                        if (next === 'partial' && amountPaid === '' && isDepositPlanSel) setAmountPaid(String(depositSplit.deposit))
+                        // Fully Paid: fill with the exact grand total (2 decimals) when empty —
+                        // or when it still holds just the deposit — so nothing shows as owed.
+                        else if (next === 'fully_paid' && (amountPaid === '' || received < round2(activeCalc.grandTotal))) setAmountPaid(String(round2(activeCalc.grandTotal)))
                         else if (next === 'unpaid') setAmountPaid('')
                       }}
                       className={inp}
                     >
                       <option value="unpaid">Unpaid</option>
-                      <option value="partial">Partially Paid / Deposit</option>
+                      <option value="partial">Deposit Paid</option>
                       <option value="fully_paid">Fully Paid</option>
                     </select>
                   </div>
@@ -2511,7 +2643,7 @@ function EditDrawer({ itinerary, onClose, onSaved, onDeleted }) {
                     <div className="relative">
                       <span className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-500 text-sm">{activeCalc.sym}</span>
                       <input
-                        type="number" min="0" step="10"
+                        type="number" min="0" step="0.01"
                         value={amountPaid}
                         onChange={e => setAmountPaid(e.target.value)}
                         disabled={paymentStatus === 'unpaid'}
@@ -2525,7 +2657,7 @@ function EditDrawer({ itinerary, onClose, onSaved, onDeleted }) {
                 <div className="bg-stone-900/60 rounded-xl border border-white/5 px-4 py-3 flex items-center justify-between">
                   <span className="text-xs font-semibold text-stone-400 uppercase tracking-wider">Balance Due</span>
                   <span className={`font-mono font-bold text-sm ${balanceDue > 0 ? 'text-amber-400' : 'text-emerald-400'}`}>
-                    {activeCalc.sym}{Math.round(balanceDue).toLocaleString()}
+                    {activeCalc.sym}{balanceDue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </span>
                 </div>
 
@@ -2533,9 +2665,11 @@ function EditDrawer({ itinerary, onClose, onSaved, onDeleted }) {
                   <div>
                     <label className="text-[10px] text-stone-400 uppercase tracking-wider block mb-1.5">Balance Due Collection Method</label>
                     <select value={balanceMethod} onChange={e => setBalanceMethod(e.target.value)} className={inp}>
-                      <option value="cash_on_arrival">Cash on Arrival</option>
+                      <option value="online_link">Online payment link</option>
+                      <option value="bank_transfer">Bank transfer (SWIFT)</option>
                       <option value="card_on_arrival">Card on Arrival</option>
-                      <option value="bank_transfer">Bank Transfer</option>
+                      {/* Older bookings may still use cash — kept so saving doesn't silently change it */}
+                      {balanceMethod === 'cash_on_arrival' && <option value="cash_on_arrival">Cash on Arrival (legacy)</option>}
                     </select>
                     {balanceMethod === 'cash_on_arrival' && (
                       <p className="text-[10px] text-amber-500/80 mt-1.5">
@@ -2545,27 +2679,34 @@ function EditDrawer({ itinerary, onClose, onSaved, onDeleted }) {
                   </div>
                 )}
 
-                <div>
-                  <label className="text-[10px] text-stone-400 uppercase tracking-wider block mb-1.5">Bhutan Payments Invoice Link</label>
-                  <input
-                    type="url"
-                    value={bhutanPaymentsUrl}
-                    onChange={e => setBhutanPaymentsUrl(e.target.value)}
-                    placeholder="https://www.bhutanpayments.com/pay/… (or just the payment ID)"
-                    className={inp}
-                  />
-                  {bhutanPaymentsUrl.trim() && !bhutanPaymentsResolved ? (
-                    <p className="text-[10px] text-red-400 mt-1.5">
-                      Not a valid Bhutan Payments link. Use https://www.bhutanpayments.com/pay/&lt;id&gt; or paste the payment ID. It won&apos;t be saved.
-                    </p>
-                  ) : (
-                    <p className="text-[10px] text-stone-500 mt-1.5">
-                      {bhutanPaymentsResolved
-                        ? <>Client&apos;s &ldquo;Check Invoice&rdquo; button will open: <span className="font-mono text-stone-400 break-all">{bhutanPaymentsResolved}</span></>
-                        : 'Shown to the client as a “Check Invoice” button once the booking is fully paid. Without it, the client sees “Paid in full — receipt available on request”.'}
-                    </p>
-                  )}
-                </div>
+                {[
+                  { label: 'Deposit Payment / Invoice Link', value: depositUrl, set: setDepositUrl, resolved: depositUrlResolved,
+                    help: 'Client\u2019s “Pay Deposit” / “Check Deposit Receipt” button.' },
+                  { label: 'Balance Payment / Invoice Link', value: balanceUrl, set: setBalanceUrl, resolved: balanceUrlResolved,
+                    help: 'Client\u2019s “Pay Remaining Balance” button, and “Check Invoice” once fully paid (falls back to the deposit link).' },
+                ].map(f => (
+                  <div key={f.label}>
+                    <label className="text-[10px] text-stone-400 uppercase tracking-wider block mb-1.5">{f.label}</label>
+                    <input
+                      type="url"
+                      value={f.value}
+                      onChange={e => f.set(e.target.value)}
+                      placeholder="https://www.bhutanpayments.com/pay/… (or just the payment ID)"
+                      className={inp}
+                    />
+                    {f.value.trim() && !f.resolved ? (
+                      <p className="text-[10px] text-red-400 mt-1.5">
+                        Not a valid Bhutan Payments link. Use https://www.bhutanpayments.com/pay/&lt;id&gt; or paste the payment ID. It won&apos;t be saved.
+                      </p>
+                    ) : (
+                      <p className="text-[10px] text-stone-500 mt-1.5">
+                        {f.resolved
+                          ? <>Opens: <span className="font-mono text-stone-400 break-all">{f.resolved}</span></>
+                          : f.help}
+                      </p>
+                    )}
+                  </div>
+                ))}
               </div>
             </div>
           )}
