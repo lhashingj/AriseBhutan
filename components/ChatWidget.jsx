@@ -619,7 +619,8 @@ export default function ChatWidget() {
   const canSend = input.trim().length > 0 && !typing && !stream
 
   return (
-    <>
+    // data-site-chrome: hidden when a page is printed / exported to PDF
+    <div data-site-chrome>
       {/* FAB */}
       <button
         onClick={() => setOpen(v => !v)}
@@ -799,6 +800,6 @@ export default function ChatWidget() {
           </p>
         </div>
       </div>
-    </>
+    </div>
   )
 }

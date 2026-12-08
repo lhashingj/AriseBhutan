@@ -16,6 +16,16 @@ const nextConfig = {
     ignoreDuringBuilds: true,
   },
   experimental: {
+    // Voucher PDF route (headless Chromium) — load these from node_modules at
+    // runtime instead of bundling, and ship Chromium's binary + our symbol
+    // fonts with that function (fonts/ becomes /var/task/fonts on Vercel).
+    serverComponentsExternalPackages: ['@sparticuz/chromium', 'puppeteer-core'],
+    outputFileTracingIncludes: {
+      '/api/voucher-pdf/[reference]': [
+        './node_modules/@sparticuz/chromium/bin/**',
+        './fonts/**',
+      ],
+    },
     serverActions: {
       // Travel-document uploads (flight tickets / visa PDFs) exceed
       // the 1 MB default; keep in sync with the storage bucket limit.

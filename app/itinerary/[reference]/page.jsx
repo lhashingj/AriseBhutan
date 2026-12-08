@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useParams, useSearchParams, useRouter } from 'next/navigation'
 import Image from 'next/image'
-import { Loader2, AlertCircle, Download, ArrowLeft, Settings, CreditCard, MapPin, Users, Briefcase, ExternalLink } from 'lucide-react'
+import { Loader2, AlertCircle, Download, ArrowLeft, Settings, CreditCard, MapPin, Users, Briefcase, ExternalLink, Phone, Mail, Globe, Hourglass } from 'lucide-react'
 import Link from 'next/link'
 import { supabase } from '@/utils/supabase/client'
 import { generateVoucherPDF } from '@/utils/pdfGenerator'
@@ -14,8 +14,7 @@ import { parseDayProgramme } from '@/utils/dayProgramme'
 import { isFullyPaid } from '@/utils/pricingCalculator'
 import { inrRateOf, toInr, formatInr } from '@/utils/inr'
 import { resolveBhutanPaymentsUrl } from '@/utils/bhutanPayments'
-// Voucher defaults are shared with the client-copy PDF
-import { DEFAULT_INCLUSIONS, DEFAULT_EXCLUSIONS, DEFAULT_CANCELLATION, BALANCE_METHOD_LABEL } from '@/utils/itineraryPdf/model'
+import { DEFAULT_INCLUSIONS, DEFAULT_EXCLUSIONS, DEFAULT_CANCELLATION, BALANCE_METHOD_LABEL } from '@/utils/voucherDefaults'
 
 
 // ── Helpers ───────────────────────────────────────────────────
@@ -36,25 +35,17 @@ function parseMeals(m) {
   return m.split(/[,/\s]+/).map(x => x.trim().toUpperCase()[0]).filter(Boolean)
 }
 
-// The voucher must always print / export as a light "paper" document, even
-// when the site is in dark mode. These helpers strip the dark class (with
-// transitions disabled so html2canvas never captures a mid-transition frame)
-// and restore it afterwards.
-function stripDarkTheme() {
-  const html = document.documentElement
-  const wasDark = html.classList.contains('dark')
-  if (wasDark) {
-    html.classList.add('force-light-capture')
-    html.classList.remove('dark')
-  }
-  return wasDark
-}
-function restoreDarkTheme(wasDark) {
-  const html = document.documentElement
-  if (wasDark) {
-    html.classList.add('dark')
-    setTimeout(() => html.classList.remove('force-light-capture'), 50)
-  }
+// The downloaded PDF is printed from THIS page (see app/api/voucher-pdf), so it
+// always matches the on-screen voucher: same theme, colours, fonts and layout.
+function saveBlob(blob, filename) {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }
 
 // ── Status config ─────────────────────────────────────────────
@@ -72,6 +63,9 @@ export default function ItineraryVoucherPage() {
   const searchParams             = useSearchParams()
   const isAdminView              = searchParams.get('admin') === '1'
   const requestedView            = searchParams.get('view')
+  // ?print=1 — the headless browser behind /api/voucher-pdf renders the page
+  // in this mode: site chrome hidden, auth token injected by the server.
+  const isPrintMode              = searchParams.get('print') === '1'
   function voucherUrl(view) {
     const params = new URLSearchParams()
     if (isAdminView) params.set('admin', '1')
@@ -97,10 +91,13 @@ export default function ItineraryVoucherPage() {
     async function fetch() {
       setLoading(true)
       const { data: { session } } = await supabase.auth.getSession()
+      // In print mode the PDF route's headless browser has no Supabase session;
+      // it injects the requesting user's token instead (never via the URL).
+      const token = session?.access_token || (isPrintMode ? window.__VOUCHER_PRINT_TOKEN__ : null)
       const qs = requestedView === 'ops' ? '?view=ops' : ''
       const res = await window.fetch(`/api/voucher/${reference}${qs}`, {
         cache: 'no-store',
-        headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {},
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
       })
       const body = await res.json().catch(() => null)
       if (!res.ok || !body?.itinerary) {
@@ -112,20 +109,33 @@ export default function ItineraryVoucherPage() {
       setLoading(false)
     }
     if (reference) fetch()
-  }, [reference, requestedView])
+  }, [reference, requestedView, isPrintMode])
 
-  // Browser print (Ctrl+P / Save as PDF) must always output the light voucher
   useEffect(() => {
-    let wasDark = false
-    const before = () => { wasDark = stripDarkTheme() }
-    const after  = () => { restoreDarkTheme(wasDark) }
-    window.addEventListener('beforeprint', before)
-    window.addEventListener('afterprint', after)
-    return () => {
-      window.removeEventListener('beforeprint', before)
-      window.removeEventListener('afterprint', after)
-    }
-  }, [])
+    if (!isPrintMode) return
+    document.documentElement.setAttribute('data-voucher-print', '1')
+    return () => document.documentElement.removeAttribute('data-voucher-print')
+  }, [isPrintMode])
+
+  // "Ready" signal for the PDF renderer: data loaded, web fonts loaded, and
+  // every image in the voucher decoded — so the PDF never falls back to
+  // Times/Helvetica or captures a half-loaded logo.
+  useEffect(() => {
+    const html = document.documentElement
+    html.removeAttribute('data-voucher-ready')
+    if (loading) return
+    let cancelled = false
+    ;(async () => {
+      try { await document.fonts?.ready } catch {}
+      const imgs = Array.from(document.querySelectorAll('#voucher-doc img'))
+      await Promise.all(imgs.map(img => (img.complete ? null : new Promise(r => {
+        img.addEventListener('load', r, { once: true })
+        img.addEventListener('error', r, { once: true })
+      }))))
+      if (!cancelled) html.setAttribute('data-voucher-ready', error ? 'error' : '1')
+    })()
+    return () => { cancelled = true }
+  }, [loading, error])
 
   if (loading) return (
     <div className="min-h-screen flex items-center justify-center bg-stone-50 dark:bg-stone-950">
@@ -166,22 +176,27 @@ export default function ItineraryVoucherPage() {
 
   async function downloadPdf() {
     setPdfLoading(true)
+    const filename = `Arise-Bhutan-${it.booking_reference}-${isOpsView ? 'Ops-Copy' : 'Client-Copy'}.pdf`
     try {
-      if (isOpsView) {
-        // Staff/Field copy — unchanged html2canvas capture of the on-screen voucher
-        const wasDark = stripDarkTheme()
-        try {
-          // one settle frame so html2canvas captures the light styles
-          await new Promise(r => setTimeout(r, 60))
-          await generateVoucherPDF('voucher-doc', `Arise-Bhutan-${it.booking_reference}-Ops-Copy.pdf`)
-        } finally {
-          restoreDarkTheme(wasDark)
+      // 1) Server: headless Chromium prints this exact page — sharp vector
+      //    text, embedded web fonts, real clickable links.
+      try {
+        const { data: { session } } = await supabase.auth.getSession()
+        const res = await window.fetch(
+          `/api/voucher-pdf/${encodeURIComponent(it.booking_reference)}?view=${isOpsView ? 'ops' : 'client'}`,
+          { cache: 'no-store', headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {} },
+        )
+        if (res.ok && (res.headers.get('content-type') || '').includes('application/pdf')) {
+          saveBlob(await res.blob(), filename)
+          return
         }
-      } else {
-        // Client copy — real-text PDF with embedded brand fonts and live links
-        const { downloadItineraryClientPdf } = await import('@/utils/itineraryPdf/download')
-        await downloadItineraryClientPdf(it, `Arise-Bhutan-${it.booking_reference}-Client-Copy.pdf`)
+        console.warn('Server PDF unavailable (HTTP %s) — using in-browser capture', res.status)
+      } catch (e) {
+        console.warn('Server PDF failed — using in-browser capture', e)
       }
+      // 2) Fallback: capture the same on-screen voucher in the browser
+      //    (image-based, with clickable link areas laid over every link).
+      await generateVoucherPDF('voucher-doc', filename)
     } catch (e) {
       console.error('PDF error:', e)
     } finally {
@@ -198,19 +213,30 @@ export default function ItineraryVoucherPage() {
   return (
     <>
       <style>{`
+        /* Print / PDF: identical to the on-screen voucher (same theme, colours,
+           gradients and fonts). Only site chrome — navbar, footer, chat button —
+           and the toolbar (Download PDF etc.) are left out. */
+        html[data-voucher-print] [data-site-chrome],
+        html[data-voucher-print] .no-print { display: none !important; }
+        html[data-voucher-print] .voucher-root { padding: 0 !important; min-height: 0 !important; }
+        html[data-voucher-print] #voucher-doc { max-width: none !important; box-shadow: none !important; }
         @media print {
-          .no-print { display: none !important; }
-          body { background: #ffffff !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-          table, tr, img, .page-break-avoid { page-break-inside: avoid !important; }
-          .voucher-root { padding: 0 !important; background: white !important; }
-          @page { size: A4; margin: 10mm 12mm; }
+          * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+          [data-site-chrome], .no-print { display: none !important; }
+          .voucher-root { padding: 0 !important; min-height: 0 !important; }
+          #voucher-doc { max-width: none !important; box-shadow: none !important; }
+          html.dark, html.dark body, html.dark .voucher-root { background: #1c1917 !important; }
+          html:not(.dark) body, html:not(.dark) .voucher-root { background: #ffffff !important; }
+          tr, img, .page-break-avoid, #voucher-doc .rounded-xl { break-inside: avoid; page-break-inside: avoid; }
+          thead { display: table-header-group; }
         }
-        /* Disable transitions while the dark class is temporarily stripped for print/PDF capture */
-        .force-light-capture, .force-light-capture * { transition: none !important; }
+        /* Browser Ctrl+P: edge-to-edge. The PDF route sets its own margins
+           (dark header/footer bands), so print mode must not override them. */
+        ${isPrintMode ? '@page { size: A4; }' : '@media print { @page { size: A4; margin: 0; } }'}
       `}</style>
 
       {/* Page shell — pt-24 clears the fixed 72px navbar */}
-      <div className="voucher-root min-h-screen bg-stone-100 dark:bg-stone-950 pt-24 pb-8 px-4 transition-colors duration-300 print:bg-white print:pt-0 print:pb-0 print:px-0">
+      <div className="voucher-root min-h-screen bg-stone-100 dark:bg-stone-950 pt-24 pb-8 px-4 transition-colors duration-300 print:pt-0 print:pb-0 print:px-0">
 
         {/* Toolbar */}
         <div className="max-w-[900px] mx-auto mb-5 flex items-center justify-between no-print">
@@ -340,7 +366,7 @@ export default function ItineraryVoucherPage() {
             {/* Under-review banner */}
             {isPending && (
               <div className="rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-5 py-4 flex items-start gap-3 page-break-avoid">
-                <div className="w-8 h-8 rounded-full bg-amber-100 dark:bg-amber-500/20 flex items-center justify-center shrink-0 mt-0.5 text-amber-600 dark:text-amber-400 font-bold text-sm">⏳</div>
+                <div className="w-8 h-8 rounded-full bg-amber-100 dark:bg-amber-500/20 flex items-center justify-center shrink-0 mt-0.5 text-amber-600 dark:text-amber-400 font-bold text-sm"><Hourglass className="w-4 h-4" /></div>
                 <div>
                   <p className="font-semibold text-amber-900 dark:text-amber-200 text-sm">Bespoke Package Pricing Under Concierge Review</p>
                   <p className="text-amber-700 dark:text-amber-400 text-xs mt-1 leading-relaxed">
@@ -1015,7 +1041,7 @@ export default function ItineraryVoucherPage() {
                 <SectionHead>{fullyPaid ? 'Payment' : 'Payment Options'}</SectionHead>
                 {/* Card-network logos are pointless once nothing is due */}
                 {!fullyPaid && (
-                  <div className="no-print mt-2">
+                  <div className="mt-2">
                     <PaymentBadges />
                   </div>
                 )}
@@ -1106,7 +1132,7 @@ export default function ItineraryVoucherPage() {
                               data-pdf-link={it.payment_link}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="no-print mt-3 sm:mt-0 inline-flex items-center gap-2 shrink-0 px-5 py-2.5 rounded-xl text-white text-sm font-bold transition-all shadow-md"
+                              className="mt-3 sm:mt-0 inline-flex items-center gap-2 shrink-0 px-5 py-2.5 rounded-xl text-white text-sm font-bold transition-all shadow-md"
                               style={{ background: 'linear-gradient(135deg, #D97706, #B45309)' }}
                             >
                               <CreditCard className="w-4 h-4" />
@@ -1301,7 +1327,7 @@ export default function ItineraryVoucherPage() {
           </div>
 
           {/* ── DOCUMENT FOOTER ── */}
-          <footer className="border-t border-stone-200 dark:border-stone-700 px-4 sm:px-8 py-5 sm:py-6">
+          <footer className="page-break-avoid border-t border-stone-200 dark:border-stone-700 px-4 sm:px-8 py-5 sm:py-6">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 sm:gap-6">
               <div>
                 <p className="font-bold text-stone-900 dark:text-stone-50 text-sm mb-2">Arise Bhutan Tours &amp; Travels</p>
@@ -1315,10 +1341,11 @@ export default function ItineraryVoucherPage() {
               <div>
                 <p className="font-bold text-stone-900 dark:text-stone-50 text-sm mb-2">Contact &amp; Support</p>
                 <div className="space-y-0.5 text-xs text-stone-500 dark:text-stone-400">
-                  <p>📞 +975 77 319 405</p>
-                  <p>📞 +61 435 341 033</p>
-                  <p>✉ arisebhutan@gmail.com</p>
-                  <p>🌐 www.arisebhutan.com</p>
+                  {/* Real links — clickable on screen and inside the downloaded PDF */}
+                  <p><a href="tel:+97577319405" className="inline-flex items-center gap-1.5 hover:text-amber-600 dark:hover:text-amber-400"><Phone className="w-3 h-3 shrink-0" /> +975 77 319 405</a></p>
+                  <p><a href="tel:+61435341033" className="inline-flex items-center gap-1.5 hover:text-amber-600 dark:hover:text-amber-400"><Phone className="w-3 h-3 shrink-0" /> +61 435 341 033</a></p>
+                  <p><a href="mailto:arisebhutan@gmail.com" className="inline-flex items-center gap-1.5 hover:text-amber-600 dark:hover:text-amber-400"><Mail className="w-3 h-3 shrink-0" /> arisebhutan@gmail.com</a></p>
+                  <p><a href="https://www.arisebhutan.com" className="inline-flex items-center gap-1.5 hover:text-amber-600 dark:hover:text-amber-400"><Globe className="w-3 h-3 shrink-0" /> www.arisebhutan.com</a></p>
 
                 </div>
               </div>

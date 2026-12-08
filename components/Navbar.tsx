@@ -86,6 +86,7 @@ export default function Navbar() {
   return (
     <>
     <header
+      data-site-chrome
       className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
         solid
           ? 'bg-white shadow-sm dark:bg-stone-950 dark:shadow-black/40 dark:border-b dark:border-white/5'

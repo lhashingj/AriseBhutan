@@ -1,6 +1,12 @@
 /**
  * PDF generation utility — browser-only (html2canvas + jsPDF loaded dynamically).
  * Call generateVoucherPDF() only from client components / event handlers.
+ *
+ * This is the FALLBACK for the itinerary voucher: the primary path is
+ * /api/voucher-pdf, which prints the same page with headless Chromium
+ * (vector text, native links). This captures the on-screen voucher as an
+ * image — keeping its current theme and colours — and lays clickable link
+ * areas over every link.
  */
 
 /**
@@ -34,28 +40,35 @@ export async function generateVoucherPDF(
     )
   )
 
+  try { await document.fonts?.ready } catch {}
+
+  // Keep the voucher's own background (dark or light theme) on every page.
+  const bg = getComputedStyle(el).backgroundColor
+  const bgColor = bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent' ? bg : '#ffffff'
+
   // html2canvas flattens the page into one image, so <a> links are lost.
-  // Any element marked data-pdf-link="https://…" gets a real clickable link
-  // annotation laid over its position in the PDF. Positions are measured on
-  // the *clone* (after it's resized to 1100px), since that's the layout
-  // html2canvas actually renders — measuring the live DOM would be off.
+  // Every <a href> (and any element marked data-pdf-link="…") gets a real
+  // clickable link annotation laid over its position in the PDF. Positions
+  // are measured on the *clone* (after it's resized to the 900px desktop
+  // layout), since that's the layout html2canvas actually renders.
   // Stored as fractions of the captured element so canvas scale is irrelevant.
   let linkBoxes = []
 
   const canvas = await html2canvas(el, {
-    scale: 2,
+    scale: 2.5,
     useCORS: true,
     allowTaint: true,
-    backgroundColor: '#ffffff',
+    backgroundColor: bgColor,
     logging: false,
     onclone: (_doc, clone) => {
-      clone.style.width = '1100px'
+      clone.style.width = '900px'
+      clone.style.maxWidth = 'none'
       clone.style.boxShadow = 'none'
       const root = clone.getBoundingClientRect()
       if (!root.width || !root.height) return
-      linkBoxes = Array.from(clone.querySelectorAll('[data-pdf-link]'))
+      linkBoxes = Array.from(clone.querySelectorAll('[data-pdf-link], a[href]'))
         .map((node) => {
-          const url = node.getAttribute('data-pdf-link')
+          const url = node.getAttribute('data-pdf-link') || node.href
           const r = node.getBoundingClientRect()
           return {
             url,
@@ -65,7 +78,7 @@ export async function generateVoucherPDF(
             h: r.height / root.height,
           }
         })
-        .filter((b) => /^https?:\/\//i.test(b.url || '') && b.w > 0 && b.h > 0)
+        .filter((b) => /^(https?:\/\/|mailto:|tel:)/i.test(b.url || '') && b.w > 0 && b.h > 0)
     },
   })
 
@@ -77,7 +90,16 @@ export async function generateVoucherPDF(
   const imgW = pageW
   const imgH = (canvas.height / canvas.width) * imgW
 
+  // Paint the page background first so the space below the voucher on the
+  // last page matches the voucher (dark theme stays dark).
+  const paintBg = () => {
+    const rgb = /^rgba?\(/i.test(bgColor) ? bgColor.match(/[\d.]+/g).slice(0, 3).map(Number) : [255, 255, 255]
+    pdf.setFillColor(rgb[0], rgb[1], rgb[2])
+    pdf.rect(0, 0, pageW, pageH, 'F')
+  }
+
   // First page
+  paintBg()
   pdf.addImage(imgData, 'JPEG', 0, 0, imgW, imgH)
 
   // Additional pages if the voucher is taller than one A4 sheet
@@ -85,6 +107,7 @@ export async function generateVoucherPDF(
   let yShift = -pageH
   while (remaining > 1) {
     pdf.addPage()
+    paintBg()
     pdf.addImage(imgData, 'JPEG', 0, yShift, imgW, imgH)
     yShift -= pageH
     remaining -= pageH

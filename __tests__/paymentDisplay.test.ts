@@ -1,6 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { isFullyPaid, computeBalanceDue } from '@/utils/pricingCalculator'
 import { toInr, formatInr, inrRateOf } from '@/utils/inr'
+import { normalizeBhutanPaymentsUrl, resolveBhutanPaymentsUrl } from '@/utils/bhutanPayments'
+
+const RECEIPT = 'https://www.bhutanpayments.com/pay/bf6f2297-c427-44c1-bb7c-acd191f8c03a'
+const PAY_LINK = 'https://www.bhutanpayments.com/pay/0b7a1c52-6f0e-4d0e-9a51-3c2e4b8f9d10'
 
 describe('isFullyPaid', () => {
   it('is true when admin marked Fully Paid, even with a few cents of rounding left', () => {
@@ -48,6 +52,22 @@ describe('INR helpers', () => {
   })
 })
 
+describe('Bhutan Payments link helpers', () => {
+  it('accepts a full link or a bare payment ID; rejects anything else', () => {
+    expect(normalizeBhutanPaymentsUrl(RECEIPT)).toBe(RECEIPT)
+    expect(normalizeBhutanPaymentsUrl('bf6f2297-c427-44c1-bb7c-acd191f8c03a')).toBe(RECEIPT)
+    expect(normalizeBhutanPaymentsUrl('http://www.bhutanpayments.com/pay/x')).toBeNull()
+    expect(normalizeBhutanPaymentsUrl('https://evil.example.com/pay/x')).toBeNull()
+    expect(normalizeBhutanPaymentsUrl('https://bhutanpayments.com.evil.io/pay')).toBeNull()
+    expect(normalizeBhutanPaymentsUrl('javascript:alert(1)')).toBeNull()
+    expect(normalizeBhutanPaymentsUrl('')).toBeNull()
+  })
+  it('manual URL overrides a stored payment ID', () => {
+    expect(resolveBhutanPaymentsUrl({ bhutan_payments_id: 'bf6f2297-c427-44c1-bb7c-acd191f8c03a' })).toBe(RECEIPT)
+    expect(resolveBhutanPaymentsUrl({ bhutan_payments_id: 'bf6f2297-c427-44c1-bb7c-acd191f8c03a', bhutan_payments_url: PAY_LINK })).toBe(PAY_LINK)
+  })
+})
+
 // ── PDF link annotations ──────────────────────────────────────
 const linkCalls: Array<{ page: number; x: number; y: number; w: number; h: number; url: string }> = []
 
@@ -57,6 +77,8 @@ vi.mock('jspdf', () => {
     current = 1
     internal = { pageSize: { getWidth: () => 210, getHeight: () => 297 } }
     addImage() {}
+    setFillColor() {}
+    rect() {}
     addPage() { this.pages++; this.current = this.pages }
     getNumberOfPages() { return this.pages }
     setPage(n: number) { this.current = n }
