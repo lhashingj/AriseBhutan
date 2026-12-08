@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useParams, useSearchParams, useRouter } from 'next/navigation'
 import Image from 'next/image'
-import { Loader2, AlertCircle, Download, ArrowLeft, Settings, CreditCard, MapPin, Users, Briefcase } from 'lucide-react'
+import { Loader2, AlertCircle, Download, ArrowLeft, Settings, CreditCard, MapPin, Users, Briefcase, ExternalLink } from 'lucide-react'
 import Link from 'next/link'
 import { supabase } from '@/utils/supabase/client'
 import { generateVoucherPDF } from '@/utils/pdfGenerator'
@@ -13,10 +13,10 @@ import { getLocationInfo } from '@/data/bhutanLocations'
 import { parseDayProgramme } from '@/utils/dayProgramme'
 import { isFullyPaid } from '@/utils/pricingCalculator'
 import { inrRateOf, toInr, formatInr } from '@/utils/inr'
+import { resolveBhutanPaymentsUrl } from '@/utils/bhutanPayments'
+// Voucher defaults are shared with the client-copy PDF
+import { DEFAULT_INCLUSIONS, DEFAULT_EXCLUSIONS, DEFAULT_CANCELLATION, BALANCE_METHOD_LABEL } from '@/utils/itineraryPdf/model'
 
-// Absolute base URL for links that must keep working inside the downloaded
-// PDF (opened offline / on another device) — never a relative path.
-const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://www.arisebhutan.com').replace(/\/+$/, '')
 
 // ── Helpers ───────────────────────────────────────────────────
 function fmtDate(d) {
@@ -55,36 +55,6 @@ function restoreDarkTheme(wasDark) {
     html.classList.add('dark')
     setTimeout(() => html.classList.remove('force-light-capture'), 50)
   }
-}
-
-const DEFAULT_INCLUSIONS = [
-  `Accommodation (${'{tier}'}) as per itinerary`,
-  'Licensed English-speaking DOT-certified guide',
-  'Private vehicle & dedicated driver',
-  'Sustainable Development Fee (SDF) — $100/person/night',
-  'All monument & dzong entry fees',
-  'Meals as per itinerary',
-  'International flights (economy class)',
-]
-const DEFAULT_EXCLUSIONS = [
-  'Travel & medical insurance',
-  'Personal expenses',
-  'Gratuities for guide & driver',
-]
-const DEFAULT_CANCELLATION = [
-  { period: 'Tour Package — 60+ days before departure',   policy: 'USD $250/person flat fee + bank transfer charges' },
-  { period: 'Tour Package — 60–10 days before departure', policy: '45% of package cost retained' },
-  { period: 'Tour Package — Under 10 days / No-show',     policy: '100% of package cost retained (non-refundable)' },
-  { period: 'Air Ticket — 30+ days before travel',        policy: '75% refund' },
-  { period: 'Air Ticket — 10–30 days before travel',      policy: '50% refund' },
-  { period: 'Air Ticket — Under 4 days before travel',    policy: '25% refund' },
-  { period: 'Air Ticket — Within 4 days / No-show',       policy: 'Non-refundable' },
-]
-
-const BALANCE_METHOD_LABEL = {
-  cash_on_arrival: 'Payable in Cash upon Arrival',
-  card_on_arrival: 'Payable by Card upon Arrival',
-  bank_transfer:   'Payable via Bank Transfer',
 }
 
 // ── Status config ─────────────────────────────────────────────
@@ -192,20 +162,29 @@ export default function ItineraryVoucherPage() {
   const fullyPaid      = isFullyPaid(px)
   const hasBalance     = paymentTracked && !fullyPaid && Number(px.balance_due) > 0
   const inrRate        = inrRateOf(px.inr_rate)
-  const invoiceUrl     = `${SITE_URL}/itinerary/${encodeURIComponent(it.booking_reference)}`
+  const receiptUrl     = fullyPaid ? resolveBhutanPaymentsUrl(px) : null
 
   async function downloadPdf() {
     setPdfLoading(true)
-    const wasDark = stripDarkTheme()
-    // one settle frame so html2canvas captures the light styles
-    await new Promise(r => setTimeout(r, 60))
     try {
-      const suffix = isOpsView ? 'Ops-Copy' : 'Client-Copy'
-      await generateVoucherPDF('voucher-doc', `Arise-Bhutan-${it.booking_reference}-${suffix}.pdf`)
+      if (isOpsView) {
+        // Staff/Field copy — unchanged html2canvas capture of the on-screen voucher
+        const wasDark = stripDarkTheme()
+        try {
+          // one settle frame so html2canvas captures the light styles
+          await new Promise(r => setTimeout(r, 60))
+          await generateVoucherPDF('voucher-doc', `Arise-Bhutan-${it.booking_reference}-Ops-Copy.pdf`)
+        } finally {
+          restoreDarkTheme(wasDark)
+        }
+      } else {
+        // Client copy — real-text PDF with embedded brand fonts and live links
+        const { downloadItineraryClientPdf } = await import('@/utils/itineraryPdf/download')
+        await downloadItineraryClientPdf(it, `Arise-Bhutan-${it.booking_reference}-Client-Copy.pdf`)
+      }
     } catch (e) {
       console.error('PDF error:', e)
     } finally {
-      restoreDarkTheme(wasDark)
       setPdfLoading(false)
     }
   }
@@ -1046,9 +1025,8 @@ export default function ItineraryVoucherPage() {
                   const payAmount        = hasBalance ? px.balance_due : px.grand_total
 
                   // Fully paid — nothing left to collect, so no card/wire options at all;
-                  // the pay button becomes "Check Invoice". It's a real <a> with an
-                  // absolute href + data-pdf-link, so it stays clickable inside the
-                  // downloaded PDF too. In the browser it downloads the invoice PDF.
+                  // the pay button becomes "Check Invoice", opening this booking's
+                  // Bhutan Payments receipt in a new tab. No valid link → no button.
                   if (fullyPaid) {
                     return (
                       <div className="mt-3 rounded-xl border border-emerald-300 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 overflow-hidden page-break-avoid">
@@ -1063,27 +1041,32 @@ export default function ItineraryVoucherPage() {
                                 </span>
                               </div>
                               <p className="text-emerald-700 dark:text-emerald-400 text-xs mt-1 leading-relaxed max-w-md">
-                                Thank you! This booking has been paid in full. You can view or download your invoice below.
+                                {receiptUrl
+                                  ? 'Thank you! This booking has been paid in full. You can view or download your invoice below.'
+                                  : 'Paid in full — receipt available on request.'}
                               </p>
                             </div>
                           </div>
-                          <div className="mt-3 sm:mt-0 shrink-0 sm:text-right">
-                            <a
-                              href={invoiceUrl}
-                              data-pdf-link={invoiceUrl}
-                              onClick={(e) => { e.preventDefault(); if (!pdfLoading) downloadPdf() }}
-                              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-white text-sm font-bold transition-all shadow-md bg-emerald-600 hover:bg-emerald-700"
-                            >
-                              {pdfLoading
-                                ? <><Loader2 className="w-4 h-4 animate-spin" /> Generating…</>
-                                : <><Download className="w-4 h-4" /> Check Invoice</>}
-                            </a>
-                          </div>
+                          {receiptUrl && (
+                            <div className="mt-3 sm:mt-0 shrink-0 sm:text-right">
+                              <a
+                                href={receiptUrl}
+                                data-pdf-link={receiptUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-white text-sm font-bold transition-all shadow-md bg-emerald-600 hover:bg-emerald-700"
+                              >
+                                <ExternalLink className="w-4 h-4" /> Check Invoice
+                              </a>
+                            </div>
+                          )}
                         </div>
-                        {/* Plain-text fallback for PDF viewers that block link annotations */}
-                        <p className="px-5 pb-3 text-[9px] text-emerald-700/80 dark:text-emerald-400/80 break-all">
-                          View invoice: {invoiceUrl}
-                        </p>
+                        {receiptUrl && (
+                          /* Plain-text fallback for PDF viewers that block link annotations */
+                          <p className="px-5 pb-3 text-[9px] text-emerald-700/80 dark:text-emerald-400/80 break-all">
+                            View invoice: {receiptUrl}
+                          </p>
+                        )}
                       </div>
                     )
                   }

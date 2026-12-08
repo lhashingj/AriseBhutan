@@ -16,6 +16,7 @@ vi.mock('@/components/PaymentBadges', () => ({ default: () => React.createElemen
 import ItineraryVoucherPage from '@/app/itinerary/[reference]/page'
 
 const PAY_LINK = 'https://pay.example.com/checkout/abc'
+const RECEIPT = 'https://www.bhutanpayments.com/pay/bf6f2297-c427-44c1-bb7c-acd191f8c03a'
 
 function mockVoucher(pricing: Record<string, any>) {
   globalThis.fetch = vi.fn(async () => ({
@@ -46,19 +47,21 @@ afterEach(() => cleanup())
 describe('Itinerary page — fully paid (ARB-2026-D39499 scenario)', () => {
   it('shows Payment Complete + Check Invoice, hides card-on-arrival, full INR total', async () => {
     // Admin "Fully Paid" stores amount_paid = Math.round(150.15) = 150 → balance_due 0.15
-    mockVoucher({ payment_status: 'fully_paid', amount_paid: 150, balance_due: 0.15 })
+    mockVoucher({ payment_status: 'fully_paid', amount_paid: 150, balance_due: 0.15, bhutan_payments_url: RECEIPT })
     render(React.createElement(ItineraryVoucherPage))
 
     const check = await screen.findByText('Check Invoice')
     const link = check.closest('a')!
-    expect(link.getAttribute('href')).toBe('https://www.arisebhutan.com/itinerary/ARB-2026-D39499')
-    expect(link.getAttribute('data-pdf-link')).toBe('https://www.arisebhutan.com/itinerary/ARB-2026-D39499')
+    expect(link.getAttribute('href')).toBe(RECEIPT)
+    expect(link.getAttribute('target')).toBe('_blank')
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer')
+    expect(link.getAttribute('data-pdf-link')).toBe(RECEIPT)
 
     const text = document.body.textContent || ''
     expect(text).toContain('Payment Complete')
     expect(text).toContain('PAID IN FULL')
     expect(text).toContain('Thank you! This booking has been paid in full. You can view or download your invoice below.')
-    expect(text).toContain('View invoice: https://www.arisebhutan.com/itinerary/ARB-2026-D39499')
+    expect(text).toContain(`View invoice: ${RECEIPT}`)
     expect(text).toContain('Fully Paid ✓')
     expect(text).toContain('Approx. equivalent (INR @ ₹95) — total paid')
     expect(text).toContain('₹14,264')
@@ -71,6 +74,19 @@ describe('Itinerary page — fully paid (ARB-2026-D39499 scenario)', () => {
     expect(text).not.toContain('SWIFT')
     expect(text).not.toContain('PAYMENT-BADGES')
     expect(text).not.toMatch(/₹14(?![,\d])/)
+  })
+
+  it('fully paid with no (or an invalid) Bhutan Payments link: no button, "receipt available on request"', async () => {
+    mockVoucher({ payment_status: 'fully_paid', amount_paid: 150, balance_due: 0.15, bhutan_payments_url: 'not a link' })
+    render(React.createElement(ItineraryVoucherPage))
+
+    await screen.findByText('Payment Complete')
+    const text = document.body.textContent || ''
+    expect(text).toContain('Paid in full — receipt available on request.')
+    expect(text).toContain('PAID IN FULL')
+    expect(text).not.toContain('Check Invoice')
+    expect(text).not.toContain('View invoice:')
+    expect(document.querySelector('a[data-pdf-link]')).toBeNull()
   })
 })
 

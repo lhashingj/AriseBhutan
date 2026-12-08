@@ -24,6 +24,7 @@ import {
 import { tours as TOUR_PACKAGES } from '@/data/tours'
 import { parseDayProgramme } from '@/utils/dayProgramme'
 import { toInr, formatInr } from '@/utils/inr'
+import { normalizeBhutanPaymentsUrl } from '@/utils/bhutanPayments'
 
 // ── Build a day_by_day array from a real tour package (used when an
 //    admin starts a new voucher "from a package" for a WhatsApp/offline lead) ──
@@ -313,6 +314,9 @@ function EditDrawer({ itinerary, onClose, onSaved, onDeleted }) {
   const [paymentStatus, setPaymentStatus] = useState(itinerary.pricing?.payment_status || 'unpaid')
   const [amountPaid,    setAmountPaid]    = useState(itinerary.pricing?.amount_paid    ?? '')
   const [balanceMethod, setBalanceMethod] = useState(itinerary.pricing?.balance_collection_method || 'cash_on_arrival')
+  // Per-booking Bhutan Payments receipt link — the client's "Check Invoice" button
+  const [bhutanPaymentsUrl, setBhutanPaymentsUrl] = useState(itinerary.pricing?.bhutan_payments_url ?? '')
+  const bhutanPaymentsResolved = normalizeBhutanPaymentsUrl(bhutanPaymentsUrl)
 
   const DEFAULT_INCLUSIONS = [
     'Accommodation as per itinerary',
@@ -593,6 +597,8 @@ function EditDrawer({ itinerary, onClose, onSaved, onDeleted }) {
       amount_paid:               Number(amountPaid) || 0,
       balance_due:                computeBalanceDue(calcV2.grandTotal, amountPaid),
       balance_collection_method: balanceMethod,
+      bhutan_payments_url:       bhutanPaymentsResolved,
+      ...(itinerary.pricing?.bhutan_payments_id ? { bhutan_payments_id: itinerary.pricing.bhutan_payments_id } : {}),
     } : {
       // inputs
       adult_pax:            Number(adultPax)          || 0,
@@ -632,6 +638,8 @@ function EditDrawer({ itinerary, onClose, onSaved, onDeleted }) {
       amount_paid:               Number(amountPaid) || 0,
       balance_due:                computeBalanceDue(calc.grandTotal, amountPaid),
       balance_collection_method: balanceMethod,
+      bhutan_payments_url:       bhutanPaymentsResolved,
+      ...(itinerary.pricing?.bhutan_payments_id ? { bhutan_payments_id: itinerary.pricing.bhutan_payments_id } : {}),
     }
 
     // Sync group_size with total pax if all pax fields are set
@@ -2536,6 +2544,28 @@ function EditDrawer({ itinerary, onClose, onSaved, onDeleted }) {
                     )}
                   </div>
                 )}
+
+                <div>
+                  <label className="text-[10px] text-stone-400 uppercase tracking-wider block mb-1.5">Bhutan Payments Invoice Link</label>
+                  <input
+                    type="url"
+                    value={bhutanPaymentsUrl}
+                    onChange={e => setBhutanPaymentsUrl(e.target.value)}
+                    placeholder="https://www.bhutanpayments.com/pay/… (or just the payment ID)"
+                    className={inp}
+                  />
+                  {bhutanPaymentsUrl.trim() && !bhutanPaymentsResolved ? (
+                    <p className="text-[10px] text-red-400 mt-1.5">
+                      Not a valid Bhutan Payments link. Use https://www.bhutanpayments.com/pay/&lt;id&gt; or paste the payment ID. It won&apos;t be saved.
+                    </p>
+                  ) : (
+                    <p className="text-[10px] text-stone-500 mt-1.5">
+                      {bhutanPaymentsResolved
+                        ? <>Client&apos;s &ldquo;Check Invoice&rdquo; button will open: <span className="font-mono text-stone-400 break-all">{bhutanPaymentsResolved}</span></>
+                        : 'Shown to the client as a “Check Invoice” button once the booking is fully paid. Without it, the client sees “Paid in full — receipt available on request”.'}
+                    </p>
+                  )}
+                </div>
               </div>
             </div>
           )}
