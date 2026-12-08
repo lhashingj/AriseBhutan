@@ -65,7 +65,7 @@ export async function GET(req: NextRequest, { params }: { params: { reference: s
   let browser: Awaited<ReturnType<typeof launchBrowser>> | null = null
   try {
     browser = await launchBrowser()
-    const pdf = await renderVoucherPdf(browser, { url, token, theme: 'dark', reference })
+    const pdf = await renderVoucherPdf(browser, { url, token, theme: 'dark' })
     const filename = `Arise-Bhutan-${reference}-${view === 'ops' ? 'Ops-Copy' : 'Client-Copy'}.pdf`
     return new NextResponse(Buffer.from(pdf), {
       headers: {

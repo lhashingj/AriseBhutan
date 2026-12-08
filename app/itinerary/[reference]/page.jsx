@@ -218,21 +218,24 @@ export default function ItineraryVoucherPage() {
            and the toolbar (Download PDF etc.) are left out. */
         html[data-voucher-print] [data-site-chrome],
         html[data-voucher-print] .no-print { display: none !important; }
-        html[data-voucher-print] .voucher-root { padding: 0 !important; min-height: 0 !important; }
+        html[data-voucher-print] .voucher-root { padding: 24px 0 !important; min-height: 0 !important;
+          -webkit-box-decoration-break: clone; box-decoration-break: clone; }
         html[data-voucher-print] #voucher-doc { max-width: none !important; box-shadow: none !important; }
         @media print {
           * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
           [data-site-chrome], .no-print { display: none !important; }
-          .voucher-root { padding: 0 !important; min-height: 0 !important; }
+          /* Same breathing room at the top and bottom of EVERY page (the padding
+             is repeated on each page fragment), with the page background reaching
+             the paper edge — no white margins around the dark voucher. */
+          .voucher-root { padding: 24px 0 !important; min-height: 0 !important;
+            -webkit-box-decoration-break: clone; box-decoration-break: clone; }
           #voucher-doc { max-width: none !important; box-shadow: none !important; }
           html.dark, html.dark body, html.dark .voucher-root { background: #1c1917 !important; }
           html:not(.dark) body, html:not(.dark) .voucher-root { background: #ffffff !important; }
           tr, img, .page-break-avoid, #voucher-doc .rounded-xl { break-inside: avoid; page-break-inside: avoid; }
           thead { display: table-header-group; }
         }
-        /* Browser Ctrl+P: edge-to-edge. The PDF route sets its own margins
-           (dark header/footer bands), so print mode must not override them. */
-        ${isPrintMode ? '@page { size: A4; }' : '@media print { @page { size: A4; margin: 0; } }'}
+        @media print { @page { size: A4; margin: 0; } }
       `}</style>
 
       {/* Page shell — pt-24 clears the fixed 72px navbar */}
