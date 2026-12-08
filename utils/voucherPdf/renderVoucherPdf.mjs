@@ -22,7 +22,7 @@ const A4_WIDTH_PX = 793.7          // 210mm at 96dpi
  * @param {(page: import('puppeteer-core').Page) => Promise<void>} [opts.beforeNavigate]
  * @returns {Promise<Uint8Array>}
  */
-export async function renderVoucherPdf(browser, { url, token = null, theme = 'dark', beforeNavigate }) {
+export async function renderVoucherPdf(browser, { url, token = null, theme = 'light', beforeNavigate }) {
   const page = await browser.newPage()
   try {
     // Lay the page out at the desktop voucher width (900px — its max-width)

@@ -42,9 +42,9 @@ export async function generateVoucherPDF(
 
   try { await document.fonts?.ready } catch {}
 
-  // Keep the voucher's own background (dark or light theme) on every page.
-  const bg = getComputedStyle(el).backgroundColor
-  const bgColor = bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent' ? bg : '#ffffff'
+  // The PDF always uses the voucher's light theme (white background), even
+  // when the site is in dark mode — see the onclone below.
+  const bgColor = '#ffffff'
 
   // html2canvas flattens the page into one image, so <a> links are lost.
   // Every <a href> (and any element marked data-pdf-link="…") gets a real
@@ -60,7 +60,9 @@ export async function generateVoucherPDF(
     allowTaint: true,
     backgroundColor: bgColor,
     logging: false,
-    onclone: (_doc, clone) => {
+    onclone: (doc, clone) => {
+      // Light theme on the cloned copy only — the visible page isn't touched.
+      doc.documentElement.classList.remove('dark')
       clone.style.width = '900px'
       clone.style.maxWidth = 'none'
       clone.style.boxShadow = 'none'
@@ -90,11 +92,10 @@ export async function generateVoucherPDF(
   const imgW = pageW
   const imgH = (canvas.height / canvas.width) * imgW
 
-  // Paint the page background first so the space below the voucher on the
-  // last page matches the voucher (dark theme stays dark).
+  // Paint the page background white first so the space below the voucher on
+  // the last page matches it.
   const paintBg = () => {
-    const rgb = /^rgba?\(/i.test(bgColor) ? bgColor.match(/[\d.]+/g).slice(0, 3).map(Number) : [255, 255, 255]
-    pdf.setFillColor(rgb[0], rgb[1], rgb[2])
+    pdf.setFillColor(255, 255, 255)
     pdf.rect(0, 0, pageW, pageH, 'F')
   }
 
