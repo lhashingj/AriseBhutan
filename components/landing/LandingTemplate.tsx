@@ -11,6 +11,7 @@ import {
   type LandingPage, type LandingFaq,
 } from '@/data/landingPages'
 import { SITE_URL, BUSINESS, whatsappLink } from '@/utils/site'
+import { ldJson, breadcrumbLd, faqPageLd } from '@/utils/structuredData'
 
 /** All FAQs shown on a landing page: reused site FAQs first, then page-specific ones. */
 export function landingFaqs(page: LandingPage): LandingFaq[] {
@@ -62,8 +63,14 @@ export default function LandingTemplate({ slug }: { slug: string }) {
   const section = SECTION_LABEL[page.kind]
   const waText = `Hello Arise Bhutan, I'm interested in: ${page.h1}.`
 
+  const jsonLd = ldJson(
+    breadcrumbLd([['Home', '/'], [section.name, section.href], [page.label, `/${page.slug}`]]),
+    ...(faqList.length ? [faqPageLd(faqList)] : []),
+  )
+
   return (
     <div className="bg-white dark:bg-stone-950 font-sans transition-colors duration-300">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd }} />
       {/* ── Hero ── */}
       <section className="relative pt-[120px] pb-16 sm:pt-[140px] sm:pb-24 overflow-hidden">
         <Image

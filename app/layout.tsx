@@ -74,61 +74,10 @@ export const metadata: Metadata = {
   },
 }
 
-const jsonLd = {
-  '@context': 'https://schema.org',
-  '@graph': [
-    {
-      '@type': 'TravelAgency',
-      '@id': 'https://www.arisebhutan.com/#organization',
-      name: 'Arise Bhutan Tours & Travels',
-      url: 'https://www.arisebhutan.com',
-      logo: 'https://www.arisebhutan.com/images/logo.jpeg',
-      description: 'Licensed Bhutan tour operator based in Paro, Bhutan. Specialising in fully private cultural tours, trekking, festival experiences, and luxury wellness retreats.',
-      email: 'arisebhutan@gmail.com',
-      telephone: '+97577319405',
-      address: {
-        '@type': 'PostalAddress',
-        streetAddress: 'Nyamaizampa',
-        addressLocality: 'Paro',
-        postalCode: '12001',
-        addressCountry: 'BT',
-      },
-      geo: {
-        '@type': 'GeoCoordinates',
-        latitude: 27.4211577,
-        longitude: 89.4225462,
-      },
-      areaServed: {
-        '@type': 'Country',
-        name: 'Bhutan',
-      },
-      priceRange: '$$$',
-      openingHours: 'Mo-Su 08:00-18:00',
-      sameAs: [],
-    },
-    {
-      '@type': 'WebSite',
-      '@id': 'https://www.arisebhutan.com/#website',
-      url: 'https://www.arisebhutan.com',
-      name: 'Arise Bhutan Tours & Travels',
-      publisher: { '@id': 'https://www.arisebhutan.com/#organization' },
-      potentialAction: {
-        '@type': 'SearchAction',
-        target: 'https://www.arisebhutan.com/tours?search={search_term_string}',
-        'query-input': 'required name=search_term_string',
-      },
-    },
-  ],
-}
-
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${inter.variable} ${playfair.variable}`} suppressHydrationWarning>
       <body className="font-sans antialiased bg-white text-stone-800 dark:bg-stone-950 dark:text-stone-200 transition-colors duration-300">
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-        />
         <ThemeProvider>
           <ConditionalShell>{children}</ConditionalShell>
           <ChatWidget />

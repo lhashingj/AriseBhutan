@@ -8,6 +8,8 @@ import { getTourBySlug } from '@/data/tours'
 import { getLocationInfo } from '@/data/bhutanLocations'
 import { STATIC_REVIEWS } from '@/data/reviews'
 import { landingPages, AREA_PAGES, ARRIVAL_PAGES } from '@/data/landingPages'
+import { ldJson, breadcrumbLd, ORG_ID } from '@/utils/structuredData'
+import { SITE_URL, BUSINESS } from '@/utils/site'
 import BookTourButton from '@/components/BookTourButton'
 import RouteMap from '@/components/RouteMap'
 
@@ -80,12 +82,14 @@ export default function TourDetailPage({ params }: { params: { slug: string } })
     setOpenDays(allDaysExpanded ? new Set() : new Set(tour!.itinerary.map((d) => d.day)))
   }
 
-  const tourJsonLd = {
-    '@context': 'https://schema.org',
+  // TouristTrip (+ Offer only when the site lists a price) and breadcrumbs
+  const tourUrl = `${SITE_URL}/tours/${tour.slug}`
+  const tourLd = {
     '@type': 'TouristTrip',
     name: tour.title,
-    description: tour.overview,
-    image: `https://www.arisebhutan.com${tour.heroImage}`,
+    description: tour.overview.replace(/\s+/g, ' ').trim(),
+    url: tourUrl,
+    image: `${SITE_URL}${tour.heroImage}`,
     touristType: tour.categoryLabel,
     itinerary: {
       '@type': 'ItemList',
@@ -96,25 +100,26 @@ export default function TourDetailPage({ params }: { params: { slug: string } })
         description: day.description,
       })),
     },
-    offers: {
-      '@type': 'Offer',
-      price: tour.startingFrom,
-      priceCurrency: 'USD',
-      availability: 'https://schema.org/InStock',
-      url: `https://www.arisebhutan.com/tours/${tour.slug}`,
-    },
-    provider: {
-      '@type': 'TravelAgency',
-      name: 'Arise Bhutan Tours & Travels',
-      url: 'https://www.arisebhutan.com',
-    },
+    ...(tour.startingFrom > 0 ? {
+      offers: {
+        '@type': 'Offer',
+        price: tour.startingFrom,
+        priceCurrency: 'USD',
+        description: `From USD ${tour.startingFrom} (starting price shown on the tour page)`,
+        availability: 'https://schema.org/InStock',
+        url: tourUrl,
+        offeredBy: { '@id': ORG_ID },
+      },
+    } : {}),
+    provider: { '@type': 'TravelAgency', '@id': ORG_ID, name: BUSINESS.name, url: SITE_URL },
   }
+  const tourJsonLd = ldJson(tourLd, breadcrumbLd([['Home', '/'], ['Tours', '/tours'], [tour.title, `/tours/${tour.slug}`]]))
 
   return (
     <div>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(tourJsonLd) }}
+        dangerouslySetInnerHTML={{ __html: tourJsonLd }}
       />
       {/* Hero */}
       <div className="relative h-[60vh] min-h-[480px] overflow-hidden">

@@ -10,6 +10,7 @@ import { getFeaturedTours } from '@/data/tours'
 import Link from 'next/link'
 import Image from 'next/image'
 import { ArrowRight, Mountain, Utensils, Bird, Paintbrush } from 'lucide-react'
+import { ldJson, organizationLd, websiteLd } from '@/utils/structuredData'
 
 const experiences = [
   { icon: Mountain,   title: 'Ancient Monasteries',  desc: 'Cliffside sanctuaries perched impossibly above sacred valleys', img: '/images/tigers-nest-2.jpg' },
@@ -23,6 +24,8 @@ export default function HomePage() {
 
   return (
     <>
+      {/* TravelAgency / LocalBusiness + WebSite structured data */}
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(organizationLd(), websiteLd()) }} />
       <HeroSection />
       <TrustBadges />
       <BrandPhilosophy />

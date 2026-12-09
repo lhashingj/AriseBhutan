@@ -4,6 +4,8 @@ import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
 import { Clock, ArrowLeft, ArrowRight } from 'lucide-react'
 import { blogPosts, getBlogPostBySlug } from '@/data/blog'
+import { ldJson, breadcrumbLd } from '@/utils/structuredData'
+import { SITE_URL, BUSINESS } from '@/utils/site'
 
 export function generateStaticParams() {
   return blogPosts.map((p) => ({ slug: p.slug }))
@@ -34,21 +36,21 @@ export default function BlogPostPage({ params }: { params: { slug: string } }) {
   const otherPosts = blogPosts.filter((p) => p.slug !== post.slug).slice(0, 2)
 
   const articleJsonLd = {
-    '@context': 'https://schema.org',
     '@type': 'Article',
     headline: post.title,
     description: post.excerpt,
     image: `https://www.arisebhutan.com${post.coverImage}`,
     datePublished: post.publishedDate,
-    author: { '@type': 'Organization', name: 'Arise Bhutan Tours & Travels' },
-    publisher: { '@type': 'Organization', name: 'Arise Bhutan Tours & Travels' },
+    author: { '@type': 'Organization', name: BUSINESS.name, url: SITE_URL },
+    publisher: { '@type': 'Organization', name: BUSINESS.name, logo: { '@type': 'ImageObject', url: BUSINESS.logo } },
+    mainEntityOfPage: `${SITE_URL}/blog/${post.slug}`,
   }
 
   return (
     <div>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(articleJsonLd) }}
+        dangerouslySetInnerHTML={{ __html: ldJson(articleJsonLd, breadcrumbLd([['Home', '/'], ['Blog', '/blog'], [post.title, `/blog/${post.slug}`]])) }}
       />
 
       {/* Hero */}

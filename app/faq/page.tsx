@@ -3,6 +3,7 @@ import SdfVisaTable from '@/components/SdfVisaTable'
 import Link from 'next/link'
 import type { Metadata } from 'next'
 import { faqs } from '@/data/bhutanContent'
+import { ldJson, faqPageLd, breadcrumbLd } from '@/utils/structuredData'
 
 export const metadata: Metadata = {
   title: 'Travel FAQ | Arise Bhutan',
@@ -10,21 +11,11 @@ export const metadata: Metadata = {
 }
 
 export default function FaqPage() {
-  const faqJsonLd = {
-    '@context': 'https://schema.org',
-    '@type': 'FAQPage',
-    mainEntity: faqs.map(f => ({
-      '@type': 'Question',
-      name: f.question,
-      acceptedAnswer: { '@type': 'Answer', text: f.answer },
-    })),
-  }
-
   return (
     <div>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
+        dangerouslySetInnerHTML={{ __html: ldJson(faqPageLd(faqs), breadcrumbLd([['Home', '/'], ['Travel FAQ', '/faq']])) }}
       />
       {/* Hero */}
       <section
