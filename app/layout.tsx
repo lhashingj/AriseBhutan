@@ -4,6 +4,7 @@ import './globals.css'
 import ConditionalShell from '@/components/ConditionalShell'
 import ThemeProvider from '@/components/ThemeProvider'
 import ChatWidget from '@/components/ChatWidget'
+import ClarityAnalytics from '@/components/ClarityAnalytics'
 import { Analytics } from '@vercel/analytics/next'
 import { SpeedInsights } from '@vercel/speed-insights/next'
 
@@ -126,6 +127,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <ThemeProvider>
           <ConditionalShell>{children}</ConditionalShell>
           <ChatWidget />
+          <ClarityAnalytics />
         </ThemeProvider>
         <Analytics />
         <SpeedInsights />

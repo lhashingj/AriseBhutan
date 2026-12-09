@@ -248,7 +248,7 @@ export default function ItineraryVoucherPage() {
       `}</style>
 
       {/* Page shell — pt-24 clears the fixed 72px navbar */}
-      <div className="voucher-root min-h-screen bg-stone-100 dark:bg-stone-950 pt-24 pb-8 px-4 transition-colors duration-300 print:pt-0 print:pb-0 print:px-0">
+      <div data-clarity-mask="true" className="voucher-root min-h-screen bg-stone-100 dark:bg-stone-950 pt-24 pb-8 px-4 transition-colors duration-300 print:pt-0 print:pb-0 print:px-0">
 
         {/* Toolbar */}
         <div className="max-w-[900px] mx-auto mb-5 flex items-center justify-between no-print">

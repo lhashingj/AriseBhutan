@@ -89,7 +89,8 @@ export default function ClientLayout({ children }) {
   }
 
   return (
-    <div className="min-h-screen flex bg-stone-50 dark:bg-stone-950 transition-colors duration-300">
+    // data-clarity-mask: analytics recordings never show client data
+    <div className="min-h-screen flex bg-stone-50 dark:bg-stone-950 transition-colors duration-300" data-clarity-mask="true">
       {/* ── Sidebar ── */}
       <aside className={`
         fixed inset-y-0 left-0 z-40 w-64 bg-stone-900 flex flex-col transition-transform duration-300

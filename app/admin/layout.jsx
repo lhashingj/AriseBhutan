@@ -73,7 +73,8 @@ export default function AdminLayout({ children }) {
   }
 
   return (
-    <div className="min-h-screen flex bg-stone-950">
+    // data-clarity-mask: analytics recordings never show admin data
+    <div className="min-h-screen flex bg-stone-950" data-clarity-mask="true">
       {/* ── Admin Sidebar ── */}
       <aside className={`
         fixed inset-y-0 left-0 z-40 w-64 bg-stone-900 border-r border-white/5 flex flex-col transition-transform duration-300
