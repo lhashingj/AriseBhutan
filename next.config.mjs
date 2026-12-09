@@ -32,6 +32,16 @@ const nextConfig = {
       bodySizeLimit: '10mb',
     },
   },
+  // Private pages are never indexed, even if a URL leaks (mirrors
+  // PRIVATE_PATHS in utils/site.ts, which robots.txt also disallows).
+  async headers() {
+    const noindex = [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }]
+    return [
+      '/admin/:path*', '/client/:path*', '/api/:path*', '/auth/:path*',
+      '/itinerary/:path*', '/voucher/:path*', '/voucher', '/join/:path*',
+      '/login', '/register', '/forgot-password', '/adventure-builder', '/monitoring/:path*',
+    ].map((source) => ({ source, headers: noindex }))
+  },
   async redirects() {
     return [
       // Redirect bare domain to www
