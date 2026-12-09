@@ -1,10 +1,12 @@
+import { pageMetadata } from '@/utils/pageMetadata'
 import Link from 'next/link'
 import type { Metadata } from 'next'
 
-export const metadata: Metadata = {
-  title: 'Privacy Policy | Arise Bhutan',
-  description: 'How Arise Bhutan Tours & Travels collects, uses, and protects your personal information, including passport, payment, and booking data.',
-}
+export const metadata: Metadata = pageMetadata({
+  title: "Privacy Policy | Arise Bhutan",
+  description: "How Arise Bhutan Tours & Travels collects, uses, and protects your personal information, including passport, payment, and booking data.",
+  path: "/privacy-policy",
+})
 
 const LAST_UPDATED = 'July 30, 2026'
 

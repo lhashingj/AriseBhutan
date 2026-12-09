@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useSearchParams } from 'next/navigation'
 import { ArrowRight, ChevronDown, Info } from 'lucide-react'
 import {
   FLIGHT_SCHEDULE, getSectors, getAirlinesForSector, airportLabel, AIRPORTS,
@@ -56,9 +55,10 @@ const HERO_IMAGE: Record<string, string> = {
   'Bhutan Airlines (B3)': '/images/bhutan-airlines-hero.jpg',
 }
 
-export default function FlightSchedule() {
-  const searchParams = useSearchParams()
-  const filterAirline = AIRLINE_PARAM[searchParams.get('airline') ?? ''] ?? null
+// `airline` comes from the page's ?airline= query, read on the server so the
+// schedule (and its H1) is in the server-rendered HTML.
+export default function FlightSchedule({ airline }: { airline?: string }) {
+  const filterAirline = AIRLINE_PARAM[airline ?? ''] ?? null
   const heroImage = (filterAirline && HERO_IMAGE[filterAirline]) || '/images/flight-schedule-hero.jpg'
 
   const sectors = useMemo(() => {

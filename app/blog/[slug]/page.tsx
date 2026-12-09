@@ -5,6 +5,7 @@ import type { Metadata } from 'next'
 import { Clock, ArrowLeft, ArrowRight } from 'lucide-react'
 import { blogPosts, getBlogPostBySlug } from '@/data/blog'
 import { ldJson, breadcrumbLd } from '@/utils/structuredData'
+import { pageMetadata } from '@/utils/pageMetadata'
 import { SITE_URL, BUSINESS } from '@/utils/site'
 
 export function generateStaticParams() {
@@ -15,13 +16,14 @@ export function generateMetadata({ params }: { params: { slug: string } }): Meta
   const post = getBlogPostBySlug(params.slug)
   if (!post) return {}
   return {
-    title: `${post.title} | Arise Bhutan`,
-    description: post.excerpt,
-    openGraph: {
-      title: post.title,
+    ...pageMetadata({
+      title: `${post.title} | Arise Bhutan`,
       description: post.excerpt,
-      images: [{ url: post.coverImage, width: 1200, height: 630, alt: post.title }],
-    },
+      path: `/blog/${post.slug}`,
+      image: post.coverImage,
+      imageAlt: post.title,
+      ogTitle: post.title,
+    }),
   }
 }
 

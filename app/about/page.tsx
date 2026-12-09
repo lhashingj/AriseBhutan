@@ -1,18 +1,18 @@
+import { pageMetadata } from '@/utils/pageMetadata'
 import type { Metadata } from 'next'
 import Image from 'next/image'
 import Link from 'next/link'
 import { Shield, Heart, Leaf, Award, Users, Globe, Download, FileCheck } from 'lucide-react'
 
-export const metadata: Metadata = {
-  title: 'About Us — Licensed Bhutan Tour Agency | Arise Bhutan',
-  description: 'Arise Bhutan Tours & Travels is a DOT-licensed tour operator based in Paro, Bhutan. Learn about our team, our values, and our commitment to authentic, sustainable Bhutan travel experiences.',
-  alternates: { canonical: 'https://www.arisebhutan.com/about' },
-  openGraph: {
-    title: 'About Arise Bhutan — DOT-Licensed Tour Agency in Paro',
-    description: 'Meet the team behind Arise Bhutan. Licensed by the Royal Government of Bhutan (DOT Lic. 50001567). Expert local guides. Fully private tours.',
-    url: 'https://www.arisebhutan.com/about',
-  },
-}
+export const metadata: Metadata = pageMetadata({
+  title: "About Us — Licensed Bhutan Tour Agency | Arise Bhutan",
+  description: "Arise Bhutan Tours & Travels is a DOT-licensed tour operator based in Paro, Bhutan. Learn about our team, our values, and our commitment to authentic, sustainable Bhutan travel experiences.",
+  ogTitle: "About Arise Bhutan — DOT-Licensed Tour Agency in Paro",
+  ogDescription: "Meet the team behind Arise Bhutan. Licensed by the Royal Government of Bhutan (DOT Lic. 50001567). Expert local guides. Fully private tours.",
+  path: "/about",
+  image: "/images/monastery-architecture.jpg",
+  imageAlt: "Traditional Bhutanese monastery architecture",
+})
 
 const values = [
   { icon: Heart,  title: 'Authentic Experiences',   desc: 'We go beyond the tourist trail, connecting you with real Bhutanese people, culture, and daily life.' },

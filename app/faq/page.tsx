@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/utils/pageMetadata'
 import FaqSection from '@/components/FaqSection'
 import SdfVisaTable from '@/components/SdfVisaTable'
 import Link from 'next/link'
@@ -5,10 +6,13 @@ import type { Metadata } from 'next'
 import { faqs } from '@/data/bhutanContent'
 import { ldJson, faqPageLd, breadcrumbLd } from '@/utils/structuredData'
 
-export const metadata: Metadata = {
-  title: 'Travel FAQ | Arise Bhutan',
-  description: 'Everything you need to know before visiting Bhutan — SDF fees, visa requirements, flights, connectivity, and more.',
-}
+export const metadata: Metadata = pageMetadata({
+  title: "Travel FAQ | Arise Bhutan",
+  description: "Everything you need to know before visiting Bhutan — SDF fees, visa requirements, flights, connectivity, and more.",
+  path: "/faq",
+  image: "/images/prayer-flags-mountains.jpg",
+  imageAlt: "Prayer flags on a mountain in Bhutan",
+})
 
 export default function FaqPage() {
   return (

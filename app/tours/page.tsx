@@ -5,16 +5,22 @@ import TourCard from '@/components/TourCard'
 import { tours, categories, type Tour } from '@/data/tours'
 import { Search, SlidersHorizontal } from 'lucide-react'
 
-function ToursContent() {
+// Reads ?cat= from the URL. Kept in its own tiny Suspense boundary so the
+// rest of the page (H1, filters and every tour card) is server-rendered —
+// previously the whole page waited for the URL and crawlers saw no tours.
+function CategoryFromUrl({ onCategory }: { onCategory: (cat: string) => void }) {
   const searchParams = useSearchParams()
+  useEffect(() => {
+    const cat = searchParams.get('cat')
+    if (cat) onCategory(cat)
+  }, [searchParams, onCategory])
+  return null
+}
+
+function ToursContent() {
   const [activecat, setActivecat] = useState<string>('all')
   const [search, setSearch] = useState('')
   const [sortBy, setSortBy] = useState<'price' | 'duration'>('price')
-
-  useEffect(() => {
-    const cat = searchParams.get('cat')
-    if (cat) setActivecat(cat)
-  }, [searchParams])
 
   const filtered = tours
     .filter((t) => {
@@ -33,6 +39,9 @@ function ToursContent() {
 
   return (
     <>
+      <Suspense fallback={null}>
+        <CategoryFromUrl onCategory={setActivecat} />
+      </Suspense>
       {/* Hero */}
       <section
         className="relative pt-36 pb-20 sm:pt-44 sm:pb-24 text-white text-center overflow-hidden"
@@ -142,9 +151,7 @@ function ToursContent() {
 export default function ToursPage() {
   return (
     <div>
-      <Suspense fallback={<div className="h-32 flex items-center justify-center text-stone-400">Loading tours...</div>}>
-        <ToursContent />
-      </Suspense>
+      <ToursContent />
     </div>
   )
 }

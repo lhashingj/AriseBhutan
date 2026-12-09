@@ -1,13 +1,17 @@
+import { pageMetadata } from '@/utils/pageMetadata'
 import Link from 'next/link'
 import Image from 'next/image'
 import type { Metadata } from 'next'
 import { Clock, ArrowRight } from 'lucide-react'
 import { blogPosts } from '@/data/blog'
 
-export const metadata: Metadata = {
-  title: 'Bhutan Travel Guides | Arise Bhutan',
-  description: 'Visa & SDF guides, best time to visit, and festival planning tips for your Bhutan trip — written by a licensed Bhutan tour operator.',
-}
+export const metadata: Metadata = pageMetadata({
+  title: "Bhutan Travel Guides | Arise Bhutan",
+  description: "Visa & SDF guides, best time to visit, and festival planning tips for your Bhutan trip — written by a licensed Bhutan tour operator.",
+  path: "/blog",
+  image: "/images/prayer-flags-mountains.jpg",
+  imageAlt: "Prayer flags on a mountain in Bhutan",
+})
 
 function fmtDate(iso: string) {
   return new Date(iso + 'T12:00:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })

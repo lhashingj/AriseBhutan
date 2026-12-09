@@ -274,9 +274,9 @@ export default function TourDetailPage({ params }: { params: { slug: string } })
                   <div className="mt-10">
                     <h3 className="font-serif text-xl font-bold text-stone-900 dark:text-stone-50 mb-4">Photo Gallery</h3>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                      {tour.gallery.map((img) => (
+                      {tour.gallery.map((img, gi) => (
                         <div key={img} className="relative h-28 rounded-xl overflow-hidden">
-                          <Image src={img} alt="" fill sizes="(min-width: 640px) 25vw, 50vw" className="object-cover hover:scale-105 transition-transform duration-300" />
+                          <Image src={img} alt={`${tour.title} — photo ${gi + 1}`} fill sizes="(min-width: 640px) 25vw, 50vw" className="object-cover hover:scale-105 transition-transform duration-300" />
                         </div>
                       ))}
                     </div>

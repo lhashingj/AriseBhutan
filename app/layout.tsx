@@ -15,7 +15,7 @@ export const metadata: Metadata = {
   metadataBase: new URL('https://www.arisebhutan.com'),
   title: {
     default: 'Arise Bhutan Tours & Travels — Tour Agency in Bhutan',
-    template: '%s | Arise Bhutan Tours & Travels',
+    template: '%s | Arise Bhutan',
   },
   description: 'Licensed Bhutan tour operator based in Paro. Fully private cultural tours, Tiger\'s Nest hike, trekking, Tshechu festival packages & luxury wellness retreats. DOT Lic. No. 50001567.',
   keywords: [
@@ -39,11 +39,12 @@ export const metadata: Metadata = {
   authors: [{ name: 'Arise Bhutan Tours & Travels' }],
   creator: 'Arise Bhutan Tours & Travels',
   publisher: 'Arise Bhutan Tours & Travels',
-  alternates: { canonical: 'https://www.arisebhutan.com' },
+  // No site-wide canonical here: it was inherited by every page without its
+  // own and pointed them all at the homepage. Pages set their own canonical
+  // (utils/pageMetadata.ts).
   openGraph: {
     type: 'website',
     locale: 'en_US',
-    url: 'https://www.arisebhutan.com',
     siteName: 'Arise Bhutan Tours & Travels',
     title: 'Arise Bhutan Tours & Travels — Tour Agency in Bhutan',
     description: 'Licensed Bhutan tour operator in Paro. Cultural tours, trekking, Tshechu festivals & luxury retreats. Fully private. DOT Licensed.',

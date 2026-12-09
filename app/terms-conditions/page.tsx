@@ -1,10 +1,12 @@
+import { pageMetadata } from '@/utils/pageMetadata'
 import Link from 'next/link'
 import type { Metadata } from 'next'
 
-export const metadata: Metadata = {
-  title: 'Terms & Conditions | Arise Bhutan',
-  description: 'Booking terms, payment schedule, and cancellation & refund policy for tours with Arise Bhutan Tours & Travels.',
-}
+export const metadata: Metadata = pageMetadata({
+  title: "Terms & Conditions | Arise Bhutan",
+  description: "Booking terms, payment schedule, and cancellation & refund policy for tours with Arise Bhutan Tours & Travels.",
+  path: "/terms-conditions",
+})
 
 const LAST_UPDATED = 'July 30, 2026'
 

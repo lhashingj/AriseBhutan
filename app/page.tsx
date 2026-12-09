@@ -11,6 +11,14 @@ import Link from 'next/link'
 import Image from 'next/image'
 import { ArrowRight, Mountain, Utensils, Bird, Paintbrush } from 'lucide-react'
 import { ldJson, organizationLd, websiteLd } from '@/utils/structuredData'
+import { pageMetadata } from '@/utils/pageMetadata'
+
+export const metadata = pageMetadata({
+  title: 'Arise Bhutan Tours & Travels — Tour Agency in Bhutan',
+  description: "Licensed Bhutan tour operator based in Paro. Fully private cultural tours, Tiger's Nest hike, trekking, Tshechu festival packages & luxury wellness retreats. DOT Lic. No. 50001567.",
+  ogDescription: 'Licensed Bhutan tour operator in Paro. Cultural tours, trekking, Tshechu festivals & luxury retreats. Fully private. DOT Licensed.',
+  path: '/',
+})
 
 const experiences = [
   { icon: Mountain,   title: 'Ancient Monasteries',  desc: 'Cliffside sanctuaries perched impossibly above sacred valleys', img: '/images/tigers-nest-2.jpg' },

@@ -1,17 +1,17 @@
+import { pageMetadata } from '@/utils/pageMetadata'
 import type { Metadata } from 'next'
 import { Mail, Phone, MapPin, Clock, MessageCircle } from 'lucide-react'
 import ContactFormSection from '@/components/ContactFormSection'
 
-export const metadata: Metadata = {
-  title: 'Contact Us — Book a Bhutan Tour | Arise Bhutan',
-  description: 'Get in touch with Arise Bhutan Tours & Travels. Based in Paro, Bhutan. WhatsApp +975 77 319 405 or +61 435 341 033. We respond within 24 hours to help plan your Bhutan journey.',
-  alternates: { canonical: 'https://www.arisebhutan.com/contact' },
-  openGraph: {
-    title: 'Contact Arise Bhutan — Plan Your Bhutan Journey',
-    description: 'Talk to our Bhutan travel specialists. Paro-based, DOT-licensed. WhatsApp, email, or online form — we respond within 24 hours.',
-    url: 'https://www.arisebhutan.com/contact',
-  },
-}
+export const metadata: Metadata = pageMetadata({
+  title: "Contact Us — Book a Bhutan Tour | Arise Bhutan",
+  description: "Get in touch with Arise Bhutan Tours & Travels. Based in Paro, Bhutan. WhatsApp +975 77 319 405 or +61 435 341 033. We respond within 24 hours to help plan your Bhutan journey.",
+  ogTitle: "Contact Arise Bhutan — Plan Your Bhutan Journey",
+  ogDescription: "Talk to our Bhutan travel specialists. Paro-based, DOT-licensed. WhatsApp, email, or online form — we respond within 24 hours.",
+  path: "/contact",
+  image: "/images/prayer-flags-mountains.jpg",
+  imageAlt: "Prayer flags on a mountain in Bhutan",
+})
 
 const MAPS_EMBED_SRC =
   'https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3541.543822755736!2d89.4225462!3d27.4211577!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x39e19db6bc9e290d%3A0x423ce3020a2693d1!2sArise%20Bhutan%20Tours%20%26%20Travels!5e0!3m2!1sen!2sbt!4v1782362871699!5m2!1sen!2sbt'
