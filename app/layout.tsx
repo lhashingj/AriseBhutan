@@ -62,6 +62,11 @@ export const metadata: Metadata = {
     description: 'Licensed tour agency in Bhutan. Cultural tours, trekking, festivals & luxury retreats in the Kingdom of Happiness.',
     images: ['/images/tigers-nest-2.jpg'],
   },
+  // Google Search Console HTML-tag verification — only rendered when the
+  // env var is set (not needed if the site is verified via DNS).
+  ...(process.env.GOOGLE_SITE_VERIFICATION
+    ? { verification: { google: process.env.GOOGLE_SITE_VERIFICATION } }
+    : {}),
   robots: {
     index: true,
     follow: true,
