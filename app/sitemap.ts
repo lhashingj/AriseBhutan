@@ -1,6 +1,7 @@
 import { MetadataRoute } from 'next'
 import { tours } from '@/data/tours'
 import { blogPosts } from '@/data/blog'
+import { landingPages } from '@/data/landingPages'
 import { SITE_URL } from '@/utils/site'
 
 // Public, indexable pages. Private routes (admin, client, vouchers, API,
@@ -50,5 +51,16 @@ export default function sitemap(): MetadataRoute.Sitemap {
     priority: 0.6,
   }))
 
-  return [...pages, ...tourPages, ...blogPages]
+  // Service / arrival / area landing pages — only once their draft copy has
+  // been reviewed (unreviewed ones are noindex too).
+  const landing: MetadataRoute.Sitemap = landingPages
+    .filter((p) => p.reviewed)
+    .map((p) => ({
+      url: `${SITE_URL}/${p.slug}`,
+      lastModified: p.lastModified,
+      changeFrequency: 'monthly',
+      priority: p.kind === 'service' ? 0.9 : 0.8,
+    }))
+
+  return [...pages, ...landing, ...tourPages, ...blogPages]
 }
