@@ -22,6 +22,7 @@ const PAGES: { path: string; lastModified: string; priority: number; changeFrequ
   { path: '/flight-schedule',     lastModified: '2026-07-29', priority: 0.6, changeFrequency: 'monthly' },
   { path: '/helicopter-services', lastModified: '2026-07-29', priority: 0.6, changeFrequency: 'monthly' },
   { path: '/blog',                lastModified: '2026-07-30', priority: 0.7, changeFrequency: 'weekly'  },
+  { path: '/reviews',             lastModified: '2026-12-09', priority: 0.5, changeFrequency: 'monthly' },
   { path: '/privacy-policy',      lastModified: '2026-07-30', priority: 0.2, changeFrequency: 'yearly'  },
   { path: '/terms-conditions',    lastModified: '2026-07-30', priority: 0.2, changeFrequency: 'yearly'  },
 ]

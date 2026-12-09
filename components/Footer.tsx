@@ -79,6 +79,7 @@ export default function Footer() {
                 { label: 'Festival Calendar', href: '/festival-calendar' },
                 { label: 'Flight Schedule', href: '/flight-schedule' },
                 { label: 'Travel FAQ', href: '/faq' },
+                { label: 'Leave a Review', href: '/reviews' },
                 { label: 'Contact Us', href: '/contact' },
                 { label: 'Book a Tour', href: '/contact' },
               ].map((l) => (

@@ -46,5 +46,49 @@ export const BUSINESS = {
   ],
 } as const
 
+/**
+ * "Leave us a review" links (/reviews page and footer).
+ * TODO(review): paste your listing URLs below. A platform with `url: null`
+ * is hidden until filled in, so the site never shows a dead link.
+ */
+export function reviewLinks() {
+  const placeId = process.env.GOOGLE_PLACE_ID
+  return [
+    {
+      id: 'google',
+      name: 'Google',
+      blurb: 'Reviews on Google help travellers find us on Search and Maps.',
+      // Opens the review form directly; falls back to the Maps listing.
+      url: placeId
+        ? `https://search.google.com/local/writereview?placeid=${encodeURIComponent(placeId)}`
+        : 'https://www.google.com/maps/place/Arise+Bhutan+Tours+%26+Travels/@27.4211577,89.4225462,17z',
+    },
+    {
+      id: 'tripadvisor',
+      name: 'Tripadvisor',
+      blurb: 'Share your trip with the Tripadvisor travel community.',
+      url: null as string | null, // TODO(review): e.g. https://www.tripadvisor.com/UserReviewEdit-g…-d…
+    },
+    {
+      id: 'trustpilot',
+      name: 'Trustpilot',
+      blurb: 'Rate your booking experience on Trustpilot.',
+      url: 'https://www.trustpilot.com/evaluate/arisebhutan.com',
+    },
+    {
+      id: 'getyourguide',
+      name: 'GetYourGuide',
+      blurb: 'Booked through GetYourGuide? Review your tour there.',
+      url: null as string | null, // TODO(review): your GetYourGuide listing URL
+    },
+    {
+      id: 'viator',
+      name: 'Viator',
+      blurb: 'Booked through Viator? Review your tour there.',
+      url: null as string | null, // TODO(review): your Viator listing URL
+    },
+  ]
+}
+
 export const whatsappLink = (text?: string) =>
   `https://wa.me/${BUSINESS.whatsappNumber}${text ? `?text=${encodeURIComponent(text)}` : ''}`
