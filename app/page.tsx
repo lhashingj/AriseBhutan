@@ -66,7 +66,7 @@ export default function HomePage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
             {experiences.map(({ icon: Icon, title, desc, img }) => (
               <div key={title} className="group relative rounded-2xl overflow-hidden h-64 sm:h-72">
-                <Image src={img} alt={title} fill className="object-cover group-hover:scale-105 transition-transform duration-500" />
+                <Image src={img} alt={title} fill sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw" className="object-cover group-hover:scale-105 transition-transform duration-500" />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
                 <div className="absolute bottom-0 left-0 right-0 p-4 sm:p-5">
                   <div className="w-9 h-9 bg-amber-600 rounded-lg flex items-center justify-center mb-3">

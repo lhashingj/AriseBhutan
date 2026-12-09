@@ -1,5 +1,6 @@
 'use client'
 import { useState, useEffect } from 'react'
+import Image from 'next/image'
 import Link from 'next/link'
 import { ChevronDown } from 'lucide-react'
 
@@ -37,12 +38,24 @@ export default function HeroSection() {
   return (
     <section className="relative h-screen min-h-[580px] overflow-hidden">
       {/* Background slides */}
+      {/* next/image: optimised AVIF/WebP at the right size; the first slide is
+          preloaded as the LCP image, the rest load lazily after it. */}
       {slides.map((slide, i) => (
         <div
           key={i}
           className={`absolute inset-0 transition-opacity duration-1000 ${i === current ? 'opacity-100' : 'opacity-0'}`}
-          style={{ backgroundImage: `url(${slide.image})`, backgroundSize: 'cover', backgroundPosition: 'center' }}
-        />
+        >
+          <Image
+            src={slide.image}
+            alt=""
+            fill
+            sizes="100vw"
+            quality={70}
+            priority={i === 0}
+            loading={i === 0 ? undefined : 'lazy'}
+            className="object-cover object-center"
+          />
+        </div>
       ))}
 
       {/* Layered gradient: dark at top (for nav) and bottom (for text) */}

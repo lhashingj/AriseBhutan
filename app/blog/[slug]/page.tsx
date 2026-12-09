@@ -55,7 +55,7 @@ export default function BlogPostPage({ params }: { params: { slug: string } }) {
 
       {/* Hero */}
       <div className="relative h-[45vh] min-h-[340px] overflow-hidden">
-        <Image src={post.coverImage} alt={post.title} fill className="object-cover" priority />
+        <Image src={post.coverImage} alt={post.title} fill sizes="100vw" className="object-cover" priority />
         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
         <div className="absolute bottom-0 left-0 right-0 px-4 sm:px-6 lg:px-8 pb-10 max-w-3xl mx-auto">
           <Link href="/blog" className="inline-flex items-center gap-2 text-white/80 hover:text-white text-sm mb-4 transition-colors">
@@ -122,7 +122,7 @@ export default function BlogPostPage({ params }: { params: { slug: string } }) {
                 <Link key={p.slug} href={`/blog/${p.slug}`}
                   className="group bg-stone-50 dark:bg-stone-900 rounded-xl border border-stone-100 dark:border-stone-800 overflow-hidden hover:shadow-md dark:hover:shadow-black/40 transition-all flex gap-4 p-3">
                   <div className="relative w-24 h-20 rounded-lg overflow-hidden flex-shrink-0">
-                    <Image src={p.coverImage} alt={p.title} fill className="object-cover" />
+                    <Image src={p.coverImage} alt={p.title} fill sizes="(min-width: 640px) 50vw, 100vw" className="object-cover" />
                   </div>
                   <div className="min-w-0">
                     <p className="font-semibold text-stone-800 dark:text-stone-200 text-sm leading-snug line-clamp-2 group-hover:text-amber-700 dark:group-hover:text-amber-400 transition-colors">

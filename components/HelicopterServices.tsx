@@ -152,7 +152,7 @@ export default function HelicopterServices() {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-5">
             {SCENIC_FLIGHTS.map((f) => (
               <div key={f.name} className="group relative rounded-2xl overflow-hidden h-64 sm:h-72">
-                <Image src={f.img} alt={f.name} fill className="object-cover group-hover:scale-105 transition-transform duration-500" />
+                <Image src={f.img} alt={f.name} fill sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw" className="object-cover group-hover:scale-105 transition-transform duration-500" />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
                 <div className="absolute bottom-0 left-0 right-0 p-4 sm:p-5">
                   <h3 className="font-serif font-bold text-white text-lg leading-tight mb-1">{f.name}</h3>

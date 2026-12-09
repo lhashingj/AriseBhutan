@@ -66,10 +66,10 @@ export default function AboutPage() {
             </div>
             <div className="grid grid-cols-2 gap-3 sm:gap-4">
               <div className="relative h-60 sm:h-72 rounded-2xl overflow-hidden">
-                <Image src="/images/tigers-nest-2.jpg" alt="Tiger's Nest" fill className="object-cover" />
+                <Image src="/images/tigers-nest-2.jpg" alt="Tiger's Nest" fill sizes="(min-width: 1024px) 25vw, 50vw" className="object-cover" />
               </div>
               <div className="relative h-60 sm:h-72 rounded-2xl overflow-hidden sm:mt-8">
-                <Image src="/images/cham-dance-blue.jpg" alt="Cham Dance festival" fill className="object-cover" />
+                <Image src="/images/cham-dance-blue.jpg" alt="Cham Dance festival" fill sizes="(min-width: 1024px) 25vw, 50vw" className="object-cover" />
               </div>
             </div>
           </div>

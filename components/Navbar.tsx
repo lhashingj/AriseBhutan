@@ -104,6 +104,7 @@ export default function Navbar() {
                 src="/images/logo.jpeg"
                 alt="Arise Bhutan"
                 fill
+                sizes="40px"
                 className="object-contain"
                 priority
               />
