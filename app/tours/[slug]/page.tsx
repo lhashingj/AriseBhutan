@@ -7,6 +7,7 @@ import { Clock, Users, Star, MapPin, Mountain, Thermometer, CheckCircle, XCircle
 import { getTourBySlug } from '@/data/tours'
 import { getLocationInfo } from '@/data/bhutanLocations'
 import { STATIC_REVIEWS } from '@/data/reviews'
+import { landingPages, AREA_PAGES, ARRIVAL_PAGES } from '@/data/landingPages'
 import BookTourButton from '@/components/BookTourButton'
 import RouteMap from '@/components/RouteMap'
 
@@ -236,6 +237,32 @@ export default function TourDetailPage({ params }: { params: { slug: string } })
                     </div>
                   </div>
                 )}
+
+                {/* Explore more — links to the matching interest, place and entry-point pages */}
+                {(() => {
+                  const serviceSlug = tour.days === 1 ? 'bhutan-day-tours'
+                    : tour.category === 'festival' ? 'bhutan-festival-tours'
+                    : tour.category === 'adventure' ? 'bhutan-trekking-tours'
+                    : 'bhutan-cultural-tours'
+                  const links = [
+                    landingPages.find((p) => p.slug === serviceSlug),
+                    ...AREA_PAGES.filter((p) => tour.locations.includes(p.label)),
+                    ...ARRIVAL_PAGES,
+                  ].filter((p): p is (typeof landingPages)[number] => !!p)
+                  return (
+                    <div className="mt-10">
+                      <h3 className="font-serif text-xl font-bold text-stone-900 dark:text-stone-50 mb-4">Explore More</h3>
+                      <div className="flex flex-wrap gap-2">
+                        {links.map((p) => (
+                          <Link key={p.slug} href={`/${p.slug}`}
+                            className="text-xs font-semibold px-3 py-1.5 rounded-full border border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-300 hover:border-amber-400 hover:text-amber-700 dark:hover:text-amber-400 transition-colors">
+                            {p.h1}
+                          </Link>
+                        ))}
+                      </div>
+                    </div>
+                  )
+                })()}
 
                 {/* Gallery strip */}
                 {tour.gallery.length > 1 && (

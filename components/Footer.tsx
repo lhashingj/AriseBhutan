@@ -3,6 +3,7 @@ import Image from 'next/image'
 import { Mail, Phone, MapPin, Star } from 'lucide-react'
 import NewsletterForm from '@/components/NewsletterForm'
 import PaymentBadges from '@/components/PaymentBadges'
+import { SERVICE_PAGES, ARRIVAL_PAGES, AREA_PAGES } from '@/data/landingPages'
 
 const socialLinks = [
   { label: 'Facebook',  href: 'https://www.facebook.com/profile.php?id=61581576474002', icon: '/social-icons/facebook.svg' },
@@ -122,6 +123,42 @@ export default function Footer() {
             <p className="text-sm font-medium text-white mb-3">Get Bhutan Travel Tips</p>
             <NewsletterForm />
           </div>
+        </div>
+      </div>
+
+      {/* Explore Bhutan — entry points, tours by interest, places */}
+      <div className="border-t border-stone-800">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
+          <nav aria-labelledby="footer-entry-points">
+            <h3 id="footer-entry-points" className="font-semibold text-white mb-4 text-xs tracking-wider uppercase">Entry Points</h3>
+            <ul className="space-y-2.5">
+              {ARRIVAL_PAGES.map((p) => (
+                <li key={p.slug}>
+                  <Link href={`/${p.slug}`} className="text-sm text-stone-400 hover:text-amber-400 transition-colors">{p.label}</Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <nav aria-labelledby="footer-interests" className="lg:col-span-2">
+            <h3 id="footer-interests" className="font-semibold text-white mb-4 text-xs tracking-wider uppercase">Bhutan Tours by Interest</h3>
+            <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2.5">
+              {SERVICE_PAGES.map((p) => (
+                <li key={p.slug}>
+                  <Link href={`/${p.slug}`} className="text-sm text-stone-400 hover:text-amber-400 transition-colors">{p.label}</Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <nav aria-labelledby="footer-places">
+            <h3 id="footer-places" className="font-semibold text-white mb-4 text-xs tracking-wider uppercase">Places</h3>
+            <ul className="space-y-2.5">
+              {AREA_PAGES.map((p) => (
+                <li key={p.slug}>
+                  <Link href={`/${p.slug}`} className="text-sm text-stone-400 hover:text-amber-400 transition-colors">{p.label} Tours</Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
         </div>
       </div>
 
